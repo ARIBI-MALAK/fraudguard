@@ -39,6 +39,11 @@ class Settings:
     mlflow_tracking_uri: str
     mlflow_artifact_root: str
     mlflow_experiment_name: str
+    # --- MongoDB (Phase 5). The URI may contain credentials: never log or return it. ---
+    mongodb_uri: str
+    mongodb_db_name: str
+    mongodb_collection: str
+    mongodb_timeout_ms: int
 
 
 def get_settings() -> Settings:
@@ -59,4 +64,8 @@ def get_settings() -> Settings:
         mlflow_tracking_uri=os.getenv("MLFLOW_TRACKING_URI", default_uri),
         mlflow_artifact_root=(mlruns_dir / "artifacts").as_uri(),
         mlflow_experiment_name=os.getenv("MLFLOW_EXPERIMENT_NAME", "Financial_Fraud_Detection"),
+        mongodb_uri=os.getenv("MONGODB_URI", "mongodb://localhost:27017"),
+        mongodb_db_name=os.getenv("MONGODB_DB_NAME", "fraud_detection_db"),
+        mongodb_collection=os.getenv("MONGODB_COLLECTION", "transactions"),
+        mongodb_timeout_ms=int(os.getenv("MONGODB_TIMEOUT_MS", "3000")),
     )
