@@ -1,0 +1,62 @@
+"""Project-wide configuration.
+
+Values come from environment variables (optionally loaded from a ``.env`` file in
+the project root) with safe defaults, so the project runs without any setup.
+Copy ``.env.example`` to ``.env`` to override anything.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# <project root> = parent of the "src" folder.
+PROJECT_ROOT: Path = Path(__file__).resolve().parents[1]
+
+# Load .env if present. Real environment variables take precedence over the file.
+load_dotenv(PROJECT_ROOT / ".env", override=False)
+
+
+def resolve_path(value: str | os.PathLike[str]) -> Path:
+    """Return an absolute path; relative paths are anchored at the project root."""
+    path = Path(value)
+    return path if path.is_absolute() else PROJECT_ROOT / path
+
+
+@dataclass(frozen=True)
+class Settings:
+    dataset_path: Path
+    raw_data_dir: Path
+    processed_data_dir: Path
+    synthetic_data_dir: Path
+    model_dir: Path
+    reports_dir: Path
+    random_seed: int
+    mlruns_dir: Path
+    mlflow_tracking_uri: str
+    mlflow_artifact_root: str
+    mlflow_experiment_name: str
+
+
+def get_settings() -> Settings:
+    """Build settings from the current environment (re-read on every call)."""
+    # MLflow: local SQLite backend inside mlruns/ (the plain-folder file store is in
+    # maintenance mode in MLflow 3.x). Artifacts live in mlruns/artifacts/.
+    mlruns_dir = resolve_path(os.getenv("MLRUNS_DIR", "mlruns"))
+    default_uri = "sqlite:///" + (mlruns_dir / "mlflow.db").as_posix()
+    return Settings(
+        dataset_path=resolve_path(os.getenv("DATASET_PATH", "data/raw/creditcard.csv")),
+        raw_data_dir=PROJECT_ROOT / "data" / "raw",
+        processed_data_dir=PROJECT_ROOT / "data" / "processed",
+        synthetic_data_dir=PROJECT_ROOT / "data" / "synthetic",
+        model_dir=resolve_path(os.getenv("MODEL_DIR", "models")),
+        reports_dir=PROJECT_ROOT / "reports",
+        random_seed=int(os.getenv("RANDOM_SEED", "42")),
+        mlruns_dir=mlruns_dir,
+        mlflow_tracking_uri=os.getenv("MLFLOW_TRACKING_URI", default_uri),
+        mlflow_artifact_root=(mlruns_dir / "artifacts").as_uri(),
+        mlflow_experiment_name=os.getenv("MLFLOW_EXPERIMENT_NAME", "Financial_Fraud_Detection"),
+    )

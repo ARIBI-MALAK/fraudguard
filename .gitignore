@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+*.egg-info/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Secrets / local config
+.env
+
+# Data (large, licensed, or generated) - folders are kept via .gitkeep
+data/raw/*
+data/processed/*
+data/synthetic/*
+!data/**/.gitkeep
+
+# Trained artifacts and reports (regenerate with scripts/train.py)
+models/*
+reports/*
+!models/.gitkeep
+!reports/.gitkeep
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# MLflow local tracking store (SQLite DB + artifacts); regenerate with scripts/train.py
+mlruns/
