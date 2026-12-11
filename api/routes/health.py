@@ -1,4 +1,4 @@
-"""GET /health - 200 only if the model AND MongoDB are operational, else 503."""
+"""GET /health — functional status only (no engine algorithm / version details)."""
 
 from __future__ import annotations
 
@@ -16,32 +16,34 @@ router = APIRouter(tags=["health"])
 @router.get(
     "/health",
     response_model=HealthOut,
-    summary="API, model and MongoDB status",
-    responses={503: {"model": HealthOut, "description": "The model or MongoDB is not operational."}},
+    summary="API, detection engine and database status",
+    responses={503: {"model": HealthOut, "description": "A required component is unavailable."}},
 )
 def health(request: Request) -> JSONResponse:
     predictor = getattr(request.app.state, "predictor", None)
     repository = getattr(request.app.state, "repository", None)
 
+    api = ComponentStatus(status="up", detail={"service": "fraudguard-api"})
     if predictor is None:
-        model = ComponentStatus(status="down", detail={"reason": "model not loaded"})
+        engine = ComponentStatus(status="down", detail={"reason": "detection engine not loaded"})
     else:
-        model = ComponentStatus(status="up", detail={"name": predictor.model_name, "version": predictor.model_version})
+        engine = ComponentStatus(status="up", detail={"ready": True})
 
     if repository is None:
-        mongodb = ComponentStatus(status="down", detail={"reason": "not configured"})
+        database = ComponentStatus(status="down", detail={"reason": "not configured"})
     else:
         try:
             repository.ping()
-            mongodb = ComponentStatus(status="up", detail={"database": repository.database_name})
+            database = ComponentStatus(status="up", detail={"ready": True})
         except RepositoryUnavailableError:
-            mongodb = ComponentStatus(status="down", detail={"database": repository.database_name, "reason": "unreachable"})
+            database = ComponentStatus(status="down", detail={"reason": "unreachable"})
 
-    ok = model.status == "up" and mongodb.status == "up"
+    ok = engine.status == "up" and database.status == "up"
     body = HealthOut(
         status="ok" if ok else "unavailable",
-        model=model,
-        mongodb=mongodb,
+        api=api,
+        detection_engine=engine,
+        database=database,
         timestamp=datetime.now(timezone.utc).isoformat(timespec="seconds"),
     )
     return JSONResponse(status_code=200 if ok else 503, content=body.model_dump())

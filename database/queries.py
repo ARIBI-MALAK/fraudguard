@@ -9,8 +9,12 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Literal, Mapping
 
+from database.documents import PUBLIC_RESULT_FIELDS
+from database.review import REVIEW_STATUSES, default_review_for_legacy_document
+
 PredictionFilter = Literal["NORMAL", "SUSPICIOUS"]
 RiskLevelFilter = Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"]
+ReviewStatusFilter = Literal["PENDING_REVIEW", "CONFIRMED_FRAUD", "FALSE_POSITIVE", "NOT_REQUIRED"]
 SortField = Literal[
     "created_at_desc",
     "created_at_asc",
@@ -48,6 +52,7 @@ class TransactionQuery:
     from_utc: datetime | None = None
     to_utc: datetime | None = None
     q: str | None = None
+    review_status: ReviewStatusFilter | None = None
     sort: SortField = "created_at_desc"
     limit: int = DEFAULT_LIMIT
     offset: int = 0
@@ -58,6 +63,9 @@ class TransactionQuery:
             filt["result.prediction"] = self.prediction
         if self.risk_level is not None:
             filt["result.risk_level"] = self.risk_level
+        if self.review_status is not None:
+            # Legacy docs without review: treated as derived status only in memory filters.
+            filt["review.status"] = self.review_status
         risk: dict[str, Any] = {}
         if self.min_risk_score is not None:
             risk["$gte"] = self.min_risk_score
@@ -140,6 +148,10 @@ def document_matches(doc: Mapping[str, Any], query: TransactionQuery) -> bool:
         return False
     if query.q and query.q not in str(doc.get("transaction_id", "")):
         return False
+    if query.review_status is not None:
+        review = doc.get("review") or default_review_for_legacy_document(doc)
+        if review.get("status") != query.review_status:
+            return False
     return True
 
 
@@ -172,10 +184,49 @@ def sort_documents(docs: list[dict[str, Any]], sort: SortField) -> list[dict[str
     return ordered
 
 
+def _iso_maybe(value: Any) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return ensure_utc(value).isoformat(timespec="seconds")
+    return str(value)
+
+
+def public_result(result: Mapping[str, Any] | None) -> dict[str, Any]:
+    raw = result or {}
+    return {key: raw[key] for key in PUBLIC_RESULT_FIELDS if key in raw}
+
+
+def public_review(doc: Mapping[str, Any]) -> dict[str, Any]:
+    review = dict(doc.get("review") or default_review_for_legacy_document(doc))
+    return {
+        "status": review.get("status"),
+        "comment": review.get("comment"),
+        "reviewer_id": review.get("reviewer_id"),
+        "reviewed_at": _iso_maybe(review.get("reviewed_at")),
+        "updated_at": _iso_maybe(review.get("updated_at")),
+        "version": int(review.get("version") or 1),
+    }
+
+
+def public_review_history(doc: Mapping[str, Any]) -> list[dict[str, Any]]:
+    history = []
+    for entry in doc.get("review_history") or []:
+        history.append(
+            {
+                "from_status": entry.get("from_status"),
+                "to_status": entry.get("to_status"),
+                "comment": entry.get("comment"),
+                "reviewer_id": entry.get("reviewer_id"),
+                "at": _iso_maybe(entry.get("at")),
+                "version": entry.get("version"),
+            }
+        )
+    return history
+
+
 def public_document(doc: Mapping[str, Any], *, include_features: bool) -> dict[str, Any]:
-    """API-facing document (no Mongo ``_id``)."""
-    result = dict(doc.get("result") or {})
-    model = dict(doc.get("model") or {})
+    """API-facing document: no Mongo ``_id``, no engine ``model`` metadata."""
     transaction = dict(doc.get("transaction") or {})
     created = doc.get("created_at")
     if isinstance(created, datetime):
@@ -185,8 +236,9 @@ def public_document(doc: Mapping[str, Any], *, include_features: bool) -> dict[s
         "request_id": doc.get("request_id"),
         "created_at": created,
         "amount": float(transaction.get("Amount", 0.0)),
-        "result": result,
-        "model": model,
+        "result": public_result(doc.get("result")),
+        "review": public_review(doc),
+        "review_history": public_review_history(doc),
     }
     if include_features:
         out["transaction"] = transaction

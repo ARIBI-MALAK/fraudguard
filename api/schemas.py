@@ -1,30 +1,23 @@
 """Request / response schemas of the API (Pydantic v2).
 
-Input contract
-    * exactly the 29 features the model was trained on: ``V1`` ... ``V28`` and ``Amount``;
-    * ``Time`` is accepted for convenience (it is a column of the public dataset) but is
-      ignored completely - the model does not use it and it is not stored;
-    * ``Class`` (the label) and any other unknown field are rejected;
-    * numbers must be real JSON numbers (no strings, no booleans), finite, and within
-      +/-1e9 (a guard against float32 overflow inside the model, not a statistical claim);
-      ``Amount`` must be >= 0.
+Public responses NEVER expose engine internals (algorithm name, version, MLflow ids,
+raw model_score / score_type). Those may remain in MongoDB for technical traceability.
 """
 
 from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, create_model
+from pydantic import BaseModel, ConfigDict, Field, field_validator, create_model
 
-#: The model's input features, in the order stored in ``models/model_metadata.json``.
+from database.review import DEFAULT_REVIEWER_ID, MIN_COMMENT_LENGTH
+
 MODEL_FEATURES: tuple[str, ...] = (*(f"V{i}" for i in range(1, 29)), "Amount")
 
 _BOUND = 1e9
 Feature = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-_BOUND, le=_BOUND)]
 NonNegativeFeature = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=0, le=_BOUND)]
-
 TransactionId = Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._:-]+$")]
-
 
 _EXAMPLE = {"transaction_id": "tx-0001", **{f"V{i}": 0.0 for i in range(1, 29)}, "Amount": 12.5}
 
@@ -44,11 +37,9 @@ class _TransactionBase(BaseModel):
     )
 
     def features(self) -> dict[str, float]:
-        """The model inputs only (no id, no ignored fields), in model order."""
         return {name: float(getattr(self, name)) for name in MODEL_FEATURES}
 
 
-#: V1..V28 and Amount are required; built from MODEL_FEATURES so there is a single source of truth.
 TransactionIn = create_model(
     "TransactionIn",
     __base__=_TransactionBase,
@@ -57,19 +48,48 @@ TransactionIn = create_model(
 )
 
 
+ReviewStatus = Literal["PENDING_REVIEW", "CONFIRMED_FRAUD", "FALSE_POSITIVE", "NOT_REQUIRED"]
+DecisionStatus = Literal["PENDING_REVIEW", "CONFIRMED_FRAUD", "FALSE_POSITIVE"]
+PredictionLabel = Literal["NORMAL", "SUSPICIOUS"]
+RiskLevel = Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"]
+BucketOption = Literal["hour", "day"]
+
+
+class PublicResult(BaseModel):
+    prediction: PredictionLabel = Field(description="SUSPICIOUS = elevated risk estimated by the detection engine (not confirmed fraud).")
+    fraud_prediction: bool
+    risk_score: float = Field(ge=0, le=100, description="0-100 triage score. NOT a probability of fraud.")
+    risk_level: RiskLevel
+    scored_at: str
+
+
+class ReviewInfo(BaseModel):
+    status: ReviewStatus
+    comment: str | None = None
+    reviewer_id: str | None = None
+    reviewed_at: str | None = None
+    updated_at: str | None = None
+    version: int
+
+
+class ReviewHistoryEntry(BaseModel):
+    from_status: ReviewStatus | str
+    to_status: ReviewStatus | str
+    comment: str | None = None
+    reviewer_id: str | None = None
+    at: str | None = None
+    version: int | None = None
+
+
 class PredictionOut(BaseModel):
     transaction_id: str
-    prediction: Literal["SUSPICIOUS", "NORMAL"] = Field(description="SUSPICIOUS = the model estimates elevated risk (not confirmed fraud).")
-    fraud_prediction: bool = Field(description="Same decision as a boolean: raw model score >= decision_threshold.")
-    risk_score: float = Field(ge=0, le=100, description="0-100 rescaling of the model score. NOT a probability of fraud.")
-    risk_level: Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"]
-    model_name: str
-    model_version: str
-    decision_threshold: float
-    model_score: float
-    score_type: str
+    prediction: PredictionLabel
+    fraud_prediction: bool
+    risk_score: float = Field(ge=0, le=100)
+    risk_level: RiskLevel
     scored_at: str
-    stored: Literal[True] = Field(default=True, description="Always true: a prediction is only returned after it was stored in MongoDB.")
+    review_status: ReviewStatus
+    stored: Literal[True] = True
     note: str
 
 
@@ -80,8 +100,9 @@ class ComponentStatus(BaseModel):
 
 class HealthOut(BaseModel):
     status: Literal["ok", "unavailable"]
-    model: ComponentStatus
-    mongodb: ComponentStatus
+    api: ComponentStatus
+    detection_engine: ComponentStatus
+    database: ComponentStatus
     timestamp: str
 
 
@@ -102,48 +123,18 @@ class ErrorOut(BaseModel):
     request_id: str | None = None
 
 
-# --- Phase 6: read models -----------------------------------------------------------------
-
-PredictionLabel = Literal["NORMAL", "SUSPICIOUS"]
-RiskLevel = Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"]
-SortOption = Literal[
-    "created_at_desc",
-    "created_at_asc",
-    "risk_score_desc",
-    "risk_score_asc",
-    "amount_desc",
-    "amount_asc",
-]
-BucketOption = Literal["hour", "day"]
-
-
-class ModelInfo(BaseModel):
-    name: str
-    version: str
-
-
-class ResultInfo(BaseModel):
-    prediction: PredictionLabel
-    fraud_prediction: bool
-    risk_score: float
-    risk_level: RiskLevel
-    model_score: float
-    score_type: str
-    decision_threshold: float
-    scored_at: str
-
-
 class TransactionSummary(BaseModel):
     transaction_id: str
     request_id: str | None = None
     created_at: str
     amount: float
-    result: ResultInfo
-    model: ModelInfo
+    result: PublicResult
+    review: ReviewInfo
 
 
 class TransactionDetail(TransactionSummary):
     transaction: dict[str, float]
+    review_history: list[ReviewHistoryEntry] = Field(default_factory=list)
 
 
 class TransactionListOut(BaseModel):
@@ -153,11 +144,42 @@ class TransactionListOut(BaseModel):
     offset: int
 
 
-class WindowOut(BaseModel):
-    from_: str | None = Field(default=None, alias="from")
-    to: str | None = None
+class ReviewDecisionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
-    model_config = ConfigDict(populate_by_name=True)
+    status: DecisionStatus
+    comment: str | None = None
+    reviewer_id: Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._:-]+$")] = DEFAULT_REVIEWER_ID
+    expected_version: Annotated[int, Field(ge=1)]
+
+    @field_validator("comment")
+    @classmethod
+    def strip_comment(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
+class ReviewHistoryItem(BaseModel):
+    transaction_id: str
+    amount: float | None = None
+    prediction: PredictionLabel | None = None
+    risk_level: RiskLevel | None = None
+    risk_score: float | None = None
+    from_status: str
+    to_status: str
+    comment: str | None = None
+    reviewer_id: str | None = None
+    at: str | None = None
+    version: int | None = None
+
+
+class ReviewHistoryOut(BaseModel):
+    items: list[ReviewHistoryItem]
+    total: int
+    limit: int
+    offset: int
 
 
 class OverviewStatsOut(BaseModel):
@@ -173,6 +195,7 @@ class OverviewStatsOut(BaseModel):
     window: dict[str, str | None]
     data_from: str | None
     data_to: str | None
+    source: Literal["api_transactions"] = "api_transactions"
 
 
 class TimeseriesPoint(BaseModel):
@@ -187,6 +210,7 @@ class TimeseriesOut(BaseModel):
     bucket: BucketOption
     points: list[TimeseriesPoint]
     window: dict[str, str | None]
+    source: Literal["api_transactions"] = "api_transactions"
 
 
 class HistogramBin(BaseModel):
@@ -216,3 +240,35 @@ class RiskStatsOut(BaseModel):
     window: dict[str, str | None]
     sample_size: int
     scatter_size: int
+    source: Literal["api_transactions"] = "api_transactions"
+
+
+class OperationalStatsOut(BaseModel):
+    total_received: int
+    pending_review: int
+    confirmed_fraud: int
+    false_positive: int
+    not_required: int
+    legacy_without_review: int = 0
+    suspicious_analysis: int
+    normal_analysis: int
+    by_risk_level: dict[str, int]
+    window: dict[str, str | None]
+    source: Literal["api_transactions"] = "api_transactions"
+
+
+class HistoricalStatsOut(BaseModel):
+    aggregates_version: int
+    generated_at_utc: str
+    source: dict[str, Any]
+    totals: dict[str, Any]
+    amount: dict[str, Any]
+    timeseries_by_hour: list[dict[str, Any]]
+    note: str = (
+        "Historical ULB dataset statistics. Class labels are dataset annotations, "
+        "not human analyst decisions and not detection-engine outputs."
+    )
+
+
+# Re-export for older imports / docs helpers
+MIN_COMMENT_LEN = MIN_COMMENT_LENGTH

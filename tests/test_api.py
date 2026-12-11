@@ -84,8 +84,11 @@ def test_health_ok_when_model_and_mongodb_are_up(client):
     assert r.status_code == 200
     body = r.json()
     assert body["status"] == "ok"
-    assert body["model"] == {"status": "up", "detail": {"name": "stub", "version": "v-test"}}
-    assert body["mongodb"] == {"status": "up", "detail": {"database": "fraud_detection_db"}}
+    assert body["api"]["status"] == "up"
+    assert body["detection_engine"] == {"status": "up", "detail": {"ready": True}}
+    assert body["database"]["status"] == "up"
+    assert "name" not in body["detection_engine"].get("detail", {})
+    assert "version" not in json.dumps(body)
 
 
 def test_health_503_when_mongodb_is_down(client, repo):
@@ -94,7 +97,7 @@ def test_health_503_when_mongodb_is_down(client, repo):
     assert r.status_code == 503
     body = r.json()
     assert body["status"] == "unavailable"
-    assert body["mongodb"]["status"] == "down" and body["model"]["status"] == "up"
+    assert body["database"]["status"] == "down" and body["detection_engine"]["status"] == "up"
 
 
 def test_health_503_when_model_is_not_loaded(repo, monkeypatch):
@@ -102,7 +105,7 @@ def test_health_503_when_model_is_not_loaded(repo, monkeypatch):
     with TestClient(create_app(repository=repo)) as c:
         r = c.get("/health")
     assert r.status_code == 503
-    assert r.json()["model"]["status"] == "down" and r.json()["mongodb"]["status"] == "up"
+    assert r.json()["detection_engine"]["status"] == "down" and r.json()["database"]["status"] == "up"
 
 
 def test_health_does_not_leak_connection_details(client, repo):
@@ -121,9 +124,9 @@ def test_predict_normal_transaction(client, repo):
     assert body["transaction_id"] == "tx-1"
     assert body["prediction"] == "NORMAL" and body["fraud_prediction"] is False
     assert 0 <= body["risk_score"] < 50 and body["risk_level"] in ("LOW", "MEDIUM")
-    assert body["model_name"] == "stub" and body["model_version"] == "v-test"
-    assert body["decision_threshold"] == THRESHOLD and body["stored"] is True
+    assert body["review_status"] == "NOT_REQUIRED" and body["stored"] is True
     assert "not the probability" in body["note"]
+    assert "model_name" not in body and "model_version" not in body
     assert len(repo.documents) == 1
 
 
@@ -131,6 +134,7 @@ def test_predict_suspicious_transaction(client):
     body = client.post("/predict", json=payload(90.0)).json()
     assert body["prediction"] == "SUSPICIOUS" and body["fraud_prediction"] is True
     assert body["risk_score"] >= 50 and body["risk_level"] in ("HIGH", "CRITICAL")
+    assert body["review_status"] == "PENDING_REVIEW"
 
 
 def test_predict_decision_boundary_matches_threshold(client):
@@ -160,7 +164,9 @@ def test_stored_document_content(client, repo):
     assert list(doc["transaction"]) == list(MODEL_FEATURES) and doc["transaction"]["Amount"] == 90.0
     assert doc["result"]["prediction"] == "SUSPICIOUS" and doc["result"]["risk_level"] == r.json()["risk_level"]
     assert doc["result"]["risk_score"] == r.json()["risk_score"] and doc["result"]["decision_threshold"] == THRESHOLD
-    assert doc["model"] == {"name": "stub", "version": "v-test"}
+    assert doc["model"] == {"name": "stub", "version": "v-test"}  # stored internally, never in public API
+    assert doc["review"]["status"] == "PENDING_REVIEW" and doc["review"]["version"] == 1
+    assert doc["review_history"] == []
     assert "Time" not in doc and "Time" not in doc["transaction"] and "Class" not in doc["transaction"]
 
 
@@ -168,7 +174,7 @@ def test_time_is_accepted_but_completely_ignored(client, repo):
     a = client.post("/predict", json=payload(40.0, transaction_id="with-time", Time=12345.0))
     b = client.post("/predict", json=payload(40.0, transaction_id="no-time"))
     assert a.status_code == 200 and b.status_code == 200
-    for key in ("prediction", "risk_score", "risk_level", "model_score"):
+    for key in ("prediction", "risk_score", "risk_level", "review_status"):
         assert a.json()[key] == b.json()[key]
     assert "Time" not in json.dumps(repo.documents[0], default=str)
 
@@ -318,7 +324,7 @@ def test_predict_returns_503_when_model_is_not_loaded(repo, monkeypatch):
     monkeypatch.setattr(api_main, "_load_predictor", lambda settings: None)
     with TestClient(create_app(repository=repo)) as c:
         r = c.post("/predict", json=payload())
-    assert r.status_code == 503 and r.json()["error"]["code"] == "model_unavailable"
+    assert r.status_code == 503 and r.json()["error"]["code"] == "detection_engine_unavailable"
     assert repo.insert_calls == 0
 
 
@@ -352,7 +358,9 @@ def test_unknown_route_and_wrong_method_use_the_same_error_shape(client):
 def test_openapi_documents_core_and_read_endpoints(client):
     spec = client.get("/openapi.json").json()
     assert {"/health", "/predict", "/transactions", "/transactions/{transaction_id}",
-            "/stats/overview", "/stats/timeseries", "/stats/risk"} <= set(spec["paths"])
+            "/stats/overview", "/stats/timeseries", "/stats/risk",
+            "/stats/operational", "/stats/historical",
+            "/reviews/pending", "/reviews/history", "/transactions/{transaction_id}/review"} <= set(spec["paths"])
     assert {"409", "422", "503"} <= set(spec["paths"]["/predict"]["post"]["responses"])
 
 
@@ -389,7 +397,7 @@ def test_model_load_failure_does_not_crash_the_app(repo, monkeypatch):
 
     monkeypatch.setattr(api_main.FraudPredictor, "load", staticmethod(broken))
     with TestClient(create_app(repository=repo)) as c:
-        assert c.get("/health").json()["model"]["status"] == "down"
+        assert c.get("/health").json()["detection_engine"]["status"] == "down"
 
 
 def test_injected_repository_is_not_closed_by_the_app_but_owned_one_is(repo, monkeypatch):
@@ -444,6 +452,7 @@ def test_api_module_never_reads_the_dataset():
     joined = "\n".join(sources)
     assert "creditcard" not in joined and "dataset_path" not in joined and "raw_data_dir" not in joined
     for forbidden in ("drop_database", "drop_collection", "delete_many", "delete_one", "update_one", "update_many", "list_database_names"):
+        # find_one_and_update is allowed for atomic human-review writes; bare update_*/delete_* are not.
         assert forbidden not in joined
 
 
@@ -461,6 +470,7 @@ def test_real_model_end_to_end_through_the_api(repo):
         r = c.post("/predict", json={**zero, "Amount": 12.5, "transaction_id": "real-1"})
         assert r.status_code == 200
         body = r.json()
-        assert body["model_name"] == "XGBoost" and body["decision_threshold"] == pytest.approx(0.2849845588207245)
+        assert "model_name" not in body and "model_version" not in body and "XGBoost" not in r.text
         assert body["prediction"] == "NORMAL" and body["risk_level"] == "LOW" and 0 <= body["risk_score"] < 25
-        assert repo.documents[0]["model"]["version"] == body["model_version"]
+        assert body["review_status"] == "NOT_REQUIRED"
+        assert repo.documents[0]["model"]["name"] == "XGBoost"  # internal only

@@ -174,3 +174,59 @@ def test_read_api_against_mongodb(repository):
         assert ts.status_code == 200 and len(ts.json()["points"]) == 2
         assert c.get("/stats/risk").json()["scatter_size"] == 2
         assert c.get("/transactions/nope").status_code == 404
+
+
+def _full_doc_with_review(tid: str, amount: float, prediction: str, risk_level: str, risk_score: float, created_at: datetime) -> dict:
+    from database.documents import build_prediction_document
+
+    return build_prediction_document(
+        transaction_id=tid,
+        request_id="r-" + tid,
+        transaction={**{f"V{i}": 0.0 for i in range(1, 29)}, "Amount": amount},
+        result={
+            "prediction": prediction,
+            "fraud_prediction": prediction == "SUSPICIOUS",
+            "risk_score": risk_score,
+            "risk_level": risk_level,
+            "model_score": 0.5,
+            "score_type": "classifier_output_uncalibrated",
+            "decision_threshold": 0.285,
+            "scored_at": created_at.isoformat(timespec="seconds"),
+            "model_name": "stub",
+            "model_version": "v-test",
+        },
+        created_at=created_at,
+    )
+
+
+def test_review_flow_against_mongodb(repository):
+    base = datetime(2026, 12, 11, 9, 0, tzinfo=timezone.utc)
+    repository.insert(_full_doc_with_review("rev-1", 120.0, "SUSPICIOUS", "HIGH", 72.0, base))
+    with TestClient(create_app(predictor=make_predictor(), repository=repository)) as c:
+        pending = c.get("/reviews/pending")
+        assert pending.status_code == 200 and pending.json()["total"] == 1
+        assert "XGBoost" not in pending.text and "model_name" not in pending.text
+        version = pending.json()["items"][0]["review"]["version"]
+        decision = c.post(
+            "/transactions/rev-1/review",
+            json={
+                "status": "CONFIRMED_FRAUD",
+                "comment": "Fraude confirmée en intégration MongoDB.",
+                "reviewer_id": "demo-analyst",
+                "expected_version": version,
+            },
+        )
+        assert decision.status_code == 200, decision.text
+        body = decision.json()
+        assert body["review"]["status"] == "CONFIRMED_FRAUD"
+        assert len(body["review_history"]) == 1
+        assert body["result"]["prediction"] == "SUSPICIOUS"
+        conflict = c.post(
+            "/transactions/rev-1/review",
+            json={"status": "FALSE_POSITIVE", "comment": "Conflit attendu ici.", "expected_version": version},
+        )
+        assert conflict.status_code == 409
+        op = c.get("/stats/operational").json()
+        assert op["confirmed_fraud"] == 1 and op["total_received"] == 1
+        hist = c.get("/reviews/history").json()
+        assert hist["total"] == 1 and hist["items"][0]["to_status"] == "CONFIRMED_FRAUD"

@@ -9,9 +9,19 @@ from fastapi import APIRouter, Depends, Query
 
 from api.dependencies import get_repository
 from api.errors import QueryValidationError
-from api.schemas import ErrorOut, OverviewStatsOut, RiskStatsOut, TimeseriesOut
+from fastapi.responses import JSONResponse
+
+from api.schemas import (
+    ErrorOut,
+    HistoricalStatsOut,
+    OperationalStatsOut,
+    OverviewStatsOut,
+    RiskStatsOut,
+    TimeseriesOut,
+)
 from database.mongo import TransactionRepository
 from database.queries import StatsWindow, ensure_utc
+from src.data.historical_aggregates import load_historical_aggregates
 
 router = APIRouter(prefix="/stats", tags=["stats"])
 
@@ -76,3 +86,49 @@ def stats_risk(
 ) -> RiskStatsOut:
     window = _parse_window(from_utc, to_utc, default_days=None)
     return RiskStatsOut.model_validate(repository.stats_risk(window))
+
+
+@router.get(
+    "/operational",
+    response_model=OperationalStatsOut,
+    summary="Operational KPIs for API-received transactions only",
+    responses={422: {"model": ErrorOut}, 503: {"model": ErrorOut}},
+)
+def stats_operational(
+    repository: Annotated[TransactionRepository, Depends(get_repository)],
+    from_utc: Annotated[datetime | None, Query(alias="from")] = None,
+    to_utc: Annotated[datetime | None, Query(alias="to")] = None,
+) -> OperationalStatsOut:
+    window = _parse_window(from_utc, to_utc, default_days=None)
+    return OperationalStatsOut.model_validate(repository.stats_operational(window))
+
+
+@router.get(
+    "/historical",
+    response_model=HistoricalStatsOut,
+    summary="ULB historical dataset aggregates (cached file, never mixed with live API stats)",
+    responses={404: {"model": ErrorOut}, 409: {"model": ErrorOut}, 503: {"model": ErrorOut}},
+)
+def stats_historical() -> HistoricalStatsOut | JSONResponse:
+    try:
+        payload = load_historical_aggregates(regenerate_if_missing=False)
+    except FileNotFoundError:
+        return JSONResponse(
+            status_code=404,
+            content={
+                "error": {
+                    "code": "historical_aggregates_missing",
+                    "message": "Historical aggregates file not found. Run: python scripts/build_historical_aggregates.py",
+                },
+                "request_id": None,
+            },
+        )
+    except ValueError as exc:
+        return JSONResponse(
+            status_code=409,
+            content={
+                "error": {"code": "historical_aggregates_stale", "message": str(exc)},
+                "request_id": None,
+            },
+        )
+    return HistoricalStatsOut.model_validate(payload)

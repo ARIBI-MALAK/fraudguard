@@ -1,13 +1,22 @@
-# Dashboard FraudGuard (Phase 6)
+# Dashboard FraudGuard (Phase C.2)
 
-Interface Streamlit en **français professionnel** pour surveiller les décisions du modèle.
-Le Dashboard parle **uniquement** à l'API FastAPI (`API_BASE_URL`) — jamais à MongoDB ni au dataset.
+Interface Streamlit professionnelle en **français** — trois pages uniquement :
+
+1. **Dashboard** — surveillance opérationnelle (KPI + graphiques + transactions de la semaine)
+2. **Review** — valider ou contester le verdict de l'analyse automatique (alertes de la **semaine en cours**)
+3. **Historique** — archive complète des transactions et des décisions humaines
+
+Le Dashboard parle **uniquement** à l'API FastAPI (`API_BASE_URL`). Il ne se connecte jamais
+à MongoDB et n'affiche jamais le nom, la version ou l'algorithme du moteur de détection.
+
+Il n'existe **aucun** formulaire d'envoi de transaction. Les envois se font exclusivement
+depuis PowerShell via `POST /predict`.
 
 ## Prérequis
 
 1. MongoDB démarré.
-2. API démarrée avec le modèle chargé.
-3. Dépendances installées (`streamlit`, `requests`, `plotly`).
+2. API FastAPI démarrée.
+3. Dépendances : `streamlit`, `requests`, `plotly`.
 
 ## Lancement
 
@@ -21,26 +30,35 @@ streamlit run app/Home.py --server.port 8501
 
 Ouvrir <http://127.0.0.1:8501>.
 
-Configurer l'URL de l'API via `.env` :
+## Pages et endpoints
 
-```
-API_BASE_URL=http://127.0.0.1:8000
-```
-
-## Pages
-
-| Page | Rôle |
+| Page | Endpoints |
 |---|---|
-| Vue d'ensemble | KPI, série temporelle, répartition des risques, dernières transactions |
-| Surveillance | Historique filtrable + détail d'une transaction |
-| Alertes & Fraudes | Suspectes / HIGH / CRITICAL (filtre dérivé, sans workflow manuel) |
-| Analyse des risques | Histogramme, camembert, scatter montant vs score |
-| Tester une transaction | Formulaire → `POST /predict` |
-| État du système | `GET /health`, latence, configuration |
+| Dashboard | `/stats/operational`, `/stats/risk`, `/stats/timeseries`, `/transactions`, `/transactions/{id}`, `/health` |
+| Review | `/reviews/pending`, `/transactions/{id}`, `POST /transactions/{id}/review` |
+| Historique | `/transactions`, `/transactions/{id}`, `/reviews/history` |
 
-Chaque page propose un bouton **Rafraîchir les données** (sidebar).
+## Workflow de démonstration
+
+```text
+PowerShell → FastAPI → MongoDB → Dashboard → Review → Historique
+```
+
+1. Démarrer API + Dashboard.
+2. Envoyer une transaction :
+
+```powershell
+.\scripts\demo_predict_examples.ps1
+```
+
+3. **Dashboard** → Actualiser → la transaction apparaît dans « Dernières transactions ».
+4. Si `PENDING_REVIEW`, ouvrir **Review** → indiquer si vous êtes **d'accord** ou **pas d'accord** avec l'analyse, avec commentaire.
+5. **Historique** → archive complète (y compris hors semaine en cours).
+6. Les KPI et graphiques du Dashboard se mettent à jour après actualisation.
 
 ## Rappels métier
 
-* `risk_score` (0–100) = triage, **pas** une probabilité de fraude.
+* Les KPI du Dashboard sont **opérationnels** (transactions API), jamais le dataset ULB.
 * `SUSPICIOUS` / SUSPECTE = risque élevé estimé, **pas** une fraude confirmée.
+* `demo-analyst` est une identité de démonstration, pas une authentification réelle.
+* Actualisation manuelle dans la barre latérale ; actualisation auto optionnelle sur le Dashboard (8 s).

@@ -13,12 +13,35 @@ from src.config import get_settings
 class ApiError(Exception):
     """Erreur renvoyée par l'API ou problème de connexion."""
 
-    def __init__(self, message: str, *, status_code: int | None = None, code: str | None = None, details: list | None = None) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+        code: str | None = None,
+        details: list | None = None,
+    ) -> None:
         super().__init__(message)
         self.message = message
         self.status_code = status_code
         self.code = code
         self.details = details or []
+
+    @property
+    def is_conflict(self) -> bool:
+        return self.status_code == 409
+
+    @property
+    def is_not_found(self) -> bool:
+        return self.status_code == 404
+
+    @property
+    def is_validation(self) -> bool:
+        return self.status_code == 422
+
+    @property
+    def is_unavailable(self) -> bool:
+        return self.status_code == 503 or self.code in {"connection_error", "timeout", "network_error"}
 
 
 class ApiClient:
@@ -45,7 +68,7 @@ class ApiClient:
             raise ApiError("Erreur réseau lors de l'appel à l'API.", code="network_error") from exc
 
         if response.status_code >= 400:
-            payload = {}
+            payload: dict[str, Any] = {}
             try:
                 payload = response.json()
             except ValueError:
@@ -63,17 +86,34 @@ class ApiClient:
             return None
         return response.json()
 
+    # --- santé / prédiction -----------------------------------------------------------------
+
     def health(self) -> dict[str, Any]:
         return self._request("GET", "/health")
 
     def predict(self, body: dict[str, Any]) -> dict[str, Any]:
         return self._request("POST", "/predict", json=body)
 
+    # --- transactions -----------------------------------------------------------------------
+
     def list_transactions(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
         return self._request("GET", "/transactions", params=_clean(params))
 
     def get_transaction(self, transaction_id: str) -> dict[str, Any]:
         return self._request("GET", f"/transactions/{transaction_id}")
+
+    # --- revue humaine ----------------------------------------------------------------------
+
+    def list_pending_reviews(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self._request("GET", "/reviews/pending", params=_clean(params))
+
+    def submit_review(self, transaction_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        return self._request("POST", f"/transactions/{transaction_id}/review", json=body)
+
+    def list_review_history(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self._request("GET", "/reviews/history", params=_clean(params))
+
+    # --- statistiques -----------------------------------------------------------------------
 
     def stats_overview(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
         return self._request("GET", "/stats/overview", params=_clean(params))
@@ -83,6 +123,12 @@ class ApiClient:
 
     def stats_risk(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
         return self._request("GET", "/stats/risk", params=_clean(params))
+
+    def stats_operational(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self._request("GET", "/stats/operational", params=_clean(params))
+
+    def stats_historical(self) -> dict[str, Any]:
+        return self._request("GET", "/stats/historical")
 
 
 def _clean(params: dict[str, Any] | None) -> dict[str, Any] | None:

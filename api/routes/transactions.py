@@ -29,22 +29,20 @@ SortOption = Literal[
     "/transactions",
     response_model=TransactionListOut,
     summary="List scored transactions (paginated, filtered)",
-    responses={
-        422: {"model": ErrorOut, "description": "Invalid query parameters."},
-        503: {"model": ErrorOut, "description": "MongoDB unavailable."},
-    },
+    responses={422: {"model": ErrorOut}, 503: {"model": ErrorOut}},
 )
 def list_transactions(
     repository: Annotated[TransactionRepository, Depends(get_repository)],
     prediction: Literal["NORMAL", "SUSPICIOUS"] | None = None,
     risk_level: Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"] | None = None,
+    review_status: Literal["PENDING_REVIEW", "CONFIRMED_FRAUD", "FALSE_POSITIVE", "NOT_REQUIRED"] | None = None,
     min_risk_score: Annotated[float | None, Query(ge=0, le=100)] = None,
     max_risk_score: Annotated[float | None, Query(ge=0, le=100)] = None,
     min_amount: Annotated[float | None, Query(ge=0)] = None,
     max_amount: Annotated[float | None, Query(ge=0)] = None,
-    from_utc: Annotated[datetime | None, Query(alias="from", description="UTC lower bound on created_at (inclusive).")] = None,
-    to_utc: Annotated[datetime | None, Query(alias="to", description="UTC upper bound on created_at (inclusive).")] = None,
-    q: Annotated[str | None, Query(min_length=1, max_length=64, description="Substring match on transaction_id.")] = None,
+    from_utc: Annotated[datetime | None, Query(alias="from")] = None,
+    to_utc: Annotated[datetime | None, Query(alias="to")] = None,
+    q: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
     sort: SortOption = "created_at_desc",
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -59,6 +57,7 @@ def list_transactions(
     query = TransactionQuery(
         prediction=prediction,
         risk_level=risk_level,
+        review_status=review_status,
         min_risk_score=min_risk_score,
         max_risk_score=max_risk_score,
         min_amount=min_amount,
@@ -71,17 +70,18 @@ def list_transactions(
         offset=offset,
     )
     items, total = repository.list_transactions(query)
-    return TransactionListOut(items=items, total=total, limit=limit, offset=offset)
+    # List payload omits full review_history to keep responses light.
+    slim = []
+    for item in items:
+        slim.append({k: v for k, v in item.items() if k != "review_history"})
+    return TransactionListOut(items=slim, total=total, limit=limit, offset=offset)
 
 
 @router.get(
     "/transactions/{transaction_id}",
     response_model=TransactionDetail,
     summary="Get one stored transaction by id",
-    responses={
-        404: {"model": ErrorOut, "description": "Unknown transaction_id."},
-        503: {"model": ErrorOut, "description": "MongoDB unavailable."},
-    },
+    responses={404: {"model": ErrorOut}, 503: {"model": ErrorOut}},
 )
 def get_transaction(
     transaction_id: str,

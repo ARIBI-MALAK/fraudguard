@@ -1,4 +1,4 @@
-"""In-memory stand-in for the MongoDB repository (tests only - nothing here touches a database)."""
+"""In-memory stand-in for the MongoDB repository (tests only)."""
 
 from __future__ import annotations
 
@@ -19,12 +19,10 @@ from database.queries import (
     public_document,
     sort_documents,
 )
+from database.review import ReviewConflictError, apply_review_decision, default_review_for_legacy_document
 
 
 class InMemoryTransactionRepository:
-    """Same behaviour as ``MongoTransactionRepository``: unique ``transaction_id``, 503-style
-    failure when "down". ``available = False`` simulates a MongoDB outage."""
-
     def __init__(self, database_name: str = "fraud_detection_db") -> None:
         self.database_name = database_name
         self.documents: list[dict[str, Any]] = []
@@ -56,10 +54,123 @@ class InMemoryTransactionRepository:
     def list_transactions(self, query: TransactionQuery) -> tuple[list[dict[str, Any]], int]:
         self._ensure_up()
         matched = [d for d in self.documents if document_matches(d, query)]
+        # Legacy docs: when filtering by review_status, also match derived status.
+        if query.review_status is not None:
+            matched = [
+                d
+                for d in self.documents
+                if document_matches(
+                    d,
+                    TransactionQuery(
+                        prediction=query.prediction,
+                        risk_level=query.risk_level,
+                        min_risk_score=query.min_risk_score,
+                        max_risk_score=query.max_risk_score,
+                        min_amount=query.min_amount,
+                        max_amount=query.max_amount,
+                        from_utc=query.from_utc,
+                        to_utc=query.to_utc,
+                        q=query.q,
+                        review_status=None,
+                        sort=query.sort,
+                        limit=10**9,
+                        offset=0,
+                    ),
+                )
+                and (d.get("review") or default_review_for_legacy_document(d)).get("status") == query.review_status
+            ]
         ordered = sort_documents(matched, query.sort)
         total = len(ordered)
         page = ordered[query.offset : query.offset + query.limit]
         return [public_document(d, include_features=False) for d in page], total
+
+    def submit_review(
+        self,
+        transaction_id: str,
+        *,
+        status: str,
+        comment: str | None,
+        reviewer_id: str,
+        expected_version: int,
+    ) -> dict[str, Any]:
+        self._ensure_up()
+        with self._lock:
+            for i, doc in enumerate(self.documents):
+                if doc["transaction_id"] != transaction_id:
+                    continue
+                working = copy.deepcopy(doc)
+                if "review" not in working:
+                    working["review"] = default_review_for_legacy_document(working)
+                    working["review_history"] = list(working.get("review_history") or [])
+                updated = apply_review_decision(
+                    working,
+                    new_status=status,
+                    comment=comment or "",
+                    reviewer_id=reviewer_id,
+                    expected_version=expected_version,
+                )
+                # Optimistic lock check against stored version
+                stored_version = int((doc.get("review") or {}).get("version") or 1) if "review" in doc else 1
+                if "review" not in doc and expected_version != 1:
+                    raise ReviewConflictError(
+                        f"Version conflict: expected {expected_version}, current is 1. Reload and retry.",
+                        transaction_id=transaction_id,
+                    )
+                if "review" in doc and stored_version != expected_version:
+                    raise ReviewConflictError(
+                        f"Version conflict: expected {expected_version}, current is {stored_version}. Reload and retry.",
+                        transaction_id=transaction_id,
+                    )
+                self.documents[i] = updated
+                return public_document(updated, include_features=True)
+            raise TransactionNotFoundError(transaction_id)
+
+    def list_review_history(
+        self,
+        *,
+        limit: int,
+        offset: int,
+        reviewer_id: str | None = None,
+        to_status: str | None = None,
+        from_utc: datetime | None = None,
+        to_utc: datetime | None = None,
+    ) -> tuple[list[dict[str, Any]], int]:
+        self._ensure_up()
+        rows: list[dict[str, Any]] = []
+        for doc in self.documents:
+            for entry in doc.get("review_history") or []:
+                at = entry.get("at")
+                if isinstance(at, datetime):
+                    at_utc = ensure_utc(at)
+                else:
+                    continue
+                if reviewer_id and entry.get("reviewer_id") != reviewer_id:
+                    continue
+                if to_status and entry.get("to_status") != to_status:
+                    continue
+                if from_utc is not None and at_utc < ensure_utc(from_utc):
+                    continue
+                if to_utc is not None and at_utc > ensure_utc(to_utc):
+                    continue
+                result = doc.get("result") or {}
+                rows.append(
+                    {
+                        "transaction_id": doc.get("transaction_id"),
+                        "amount": float((doc.get("transaction") or {}).get("Amount") or 0.0),
+                        "prediction": result.get("prediction"),
+                        "risk_level": result.get("risk_level"),
+                        "risk_score": result.get("risk_score"),
+                        "from_status": entry.get("from_status"),
+                        "to_status": entry.get("to_status"),
+                        "comment": entry.get("comment"),
+                        "reviewer_id": entry.get("reviewer_id"),
+                        "at": at_utc.isoformat(timespec="seconds"),
+                        "version": entry.get("version"),
+                    }
+                )
+        rows.sort(key=lambda r: r["at"] or "", reverse=True)
+        total = len(rows)
+        return rows[offset : offset + limit], total
 
     def stats_overview(self, window: StatsWindow) -> dict[str, Any]:
         self._ensure_up()
@@ -194,6 +305,48 @@ class InMemoryTransactionRepository:
             "window": {"from": _iso(window.from_utc), "to": _iso(window.to_utc)},
             "sample_size": len(scores),
             "scatter_size": len(scatter),
+        }
+
+    def stats_operational(self, window: StatsWindow | None = None) -> dict[str, Any]:
+        self._ensure_up()
+        window = window or StatsWindow()
+        docs = self._in_window(window)
+        by_risk = {name: 0 for name in ("LOW", "MEDIUM", "HIGH", "CRITICAL")}
+        pending = confirmed = false_pos = not_req = legacy = suspicious = normal = 0
+        for doc in docs:
+            level = (doc.get("result") or {}).get("risk_level")
+            if level in by_risk:
+                by_risk[level] += 1
+            prediction = (doc.get("result") or {}).get("prediction")
+            if prediction == "SUSPICIOUS":
+                suspicious += 1
+            elif prediction == "NORMAL":
+                normal += 1
+            if "review" not in doc:
+                legacy += 1
+                status = default_review_for_legacy_document(doc).get("status")
+            else:
+                status = (doc.get("review") or {}).get("status")
+            if status == "PENDING_REVIEW":
+                pending += 1
+            elif status == "CONFIRMED_FRAUD":
+                confirmed += 1
+            elif status == "FALSE_POSITIVE":
+                false_pos += 1
+            elif status == "NOT_REQUIRED":
+                not_req += 1
+        return {
+            "total_received": len(docs),
+            "pending_review": pending,
+            "confirmed_fraud": confirmed,
+            "false_positive": false_pos,
+            "not_required": not_req,
+            "legacy_without_review": legacy,
+            "suspicious_analysis": suspicious,
+            "normal_analysis": normal,
+            "by_risk_level": by_risk,
+            "window": {"from": _iso(window.from_utc), "to": _iso(window.to_utc)},
+            "source": "api_transactions",
         }
 
     def close(self) -> None:

@@ -1,89 +1,244 @@
-"""Graphiques Plotly du Dashboard."""
+"""Graphiques Plotly professionnels — activité opérationnelle."""
 
 from __future__ import annotations
 
 from typing import Any
 
-import plotly.express as px
 import plotly.graph_objects as go
 
-NAVY = "#0b1f33"
+NAVY = "#0a1c2e"
 TEAL = "#0f766e"
-AMBER = "#b45309"
-RED = "#b91c1c"
-SOFT = "#94a3b8"
+GREEN = "#16a34a"
+AMBER = "#ea580c"
+RED = "#dc2626"
+SLATE = "#64748b"
+BLUE = "#0369a1"
+GRID = "#e8eef4"
+MUTED = "#94a3b8"
 
-LEVEL_COLORS = {
-    "LOW": TEAL,
-    "MEDIUM": AMBER,
-    "HIGH": "#c2410c",
-    "CRITICAL": RED,
-    "FAIBLE": TEAL,
-    "MOYEN": AMBER,
-    "ÉLEVÉ": "#c2410c",
-    "CRITIQUE": RED,
-}
+LEVEL_ORDER = ["LOW", "MEDIUM", "HIGH", "CRITICAL"]
+LEVEL_LABELS = {"LOW": "Faible", "MEDIUM": "Moyen", "HIGH": "Élevé", "CRITICAL": "Critique"}
+LEVEL_COLORS = {"LOW": GREEN, "MEDIUM": AMBER, "HIGH": "#ea580c", "CRITICAL": RED}
 
 
-def _layout(fig: go.Figure, title: str | None = None) -> go.Figure:
+def _base(fig: go.Figure, title: str, height: int = 320) -> go.Figure:
     fig.update_layout(
-        title=dict(text=title or "", font=dict(family="DM Sans", size=16, color=NAVY)),
+        title=dict(
+            text=title,
+            font=dict(family="DM Sans", size=15, color=NAVY, weight=600),
+            x=0,
+            xanchor="left",
+        ),
         paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(family="IBM Plex Sans", color=NAVY),
-        margin=dict(l=20, r=20, t=50 if title else 20, b=20),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
+        plot_bgcolor="#ffffff",
+        font=dict(family="IBM Plex Sans", color=NAVY, size=12),
+        margin=dict(l=48, r=24, t=52, b=40),
+        height=height,
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.02,
+            x=0,
+            bgcolor="rgba(0,0,0,0)",
+            font=dict(size=11),
+        ),
+        hovermode="x unified",
     )
-    fig.update_xaxes(showgrid=True, gridcolor="#e8eef5")
-    fig.update_yaxes(showgrid=True, gridcolor="#e8eef5")
+    fig.update_xaxes(showgrid=False, zeroline=False, linecolor=GRID, tickfont=dict(size=11, color=SLATE))
+    fig.update_yaxes(showgrid=True, gridcolor=GRID, zeroline=False, tickfont=dict(size=11, color=SLATE))
     return fig
 
 
-def timeseries_chart(points: list[dict[str, Any]]) -> go.Figure:
-    x = [p["bucket_start"] for p in points]
+def activity_area_chart(points: list[dict[str, Any]]) -> go.Figure:
+    """Évolution du volume — aire empilée professionnelle."""
+    x = [p.get("bucket_start") for p in points]
+    total = [int(p.get("total") or 0) for p in points]
+    suspicious = [int(p.get("suspicious") or 0) for p in points]
+    normal = [int(p.get("normal") or 0) for p in points]
     fig = go.Figure()
-    fig.add_trace(go.Scatter(x=x, y=[p["total"] for p in points], name="Volume", mode="lines+markers", line=dict(color=NAVY, width=2)))
-    fig.add_trace(go.Scatter(x=x, y=[p["suspicious"] for p in points], name="Suspectes", mode="lines+markers", line=dict(color=RED, width=2)))
-    return _layout(fig, "Volume des transactions dans le temps")
+    fig.add_trace(
+        go.Scatter(
+            x=x,
+            y=normal,
+            name="Normales",
+            mode="lines",
+            line=dict(width=0.5, color=TEAL),
+            fill="tozeroy",
+            fillcolor="rgba(15, 118, 110, 0.28)",
+            hovertemplate="%{y} normales<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=x,
+            y=suspicious,
+            name="Suspectes",
+            mode="lines",
+            line=dict(width=0.5, color=RED),
+            fill="tozeroy",
+            fillcolor="rgba(220, 38, 38, 0.22)",
+            hovertemplate="%{y} suspectes<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=x,
+            y=total,
+            name="Volume total",
+            mode="lines+markers",
+            line=dict(color=NAVY, width=2.4),
+            marker=dict(size=6, color=NAVY),
+            hovertemplate="%{y} transactions<extra></extra>",
+        )
+    )
+    fig = _base(fig, "Activité en direct — volume horaire", height=340)
+    fig.update_yaxes(title_text="Transactions")
+    return fig
 
 
-def risk_level_pie(by_risk_level: dict[str, int]) -> go.Figure:
-    labels_fr = {"LOW": "Faible", "MEDIUM": "Moyen", "HIGH": "Élevé", "CRITICAL": "Critique"}
-    labels = [labels_fr.get(k, k) for k in by_risk_level]
-    values = list(by_risk_level.values())
-    colors = [LEVEL_COLORS.get(k, SOFT) for k in by_risk_level]
-    fig = go.Figure(data=[go.Pie(labels=labels, values=values, hole=0.55, marker=dict(colors=colors))])
-    return _layout(fig, "Répartition par niveau de risque")
-
-
-def histogram_chart(bins: list[dict[str, Any]]) -> go.Figure:
+def risk_levels_horizontal(counts: dict[str, int]) -> go.Figure:
+    labels = [LEVEL_LABELS[k] for k in LEVEL_ORDER]
+    values = [int(counts.get(k, 0) or 0) for k in LEVEL_ORDER]
+    colors = [LEVEL_COLORS[k] for k in LEVEL_ORDER]
     fig = go.Figure(
         data=[
             go.Bar(
-                x=[(b["bin_start"] + b["bin_end"]) / 2 for b in bins],
-                y=[b["count"] for b in bins],
-                width=[(b["bin_end"] - b["bin_start"]) * 0.9 for b in bins],
-                marker_color=TEAL,
+                y=labels[::-1],
+                x=values[::-1],
+                orientation="h",
+                marker=dict(color=colors[::-1], line=dict(width=0), cornerradius=6),
+                text=values[::-1],
+                textposition="outside",
+                cliponaxis=False,
+                hovertemplate="%{y} : %{x}<extra></extra>",
+            )
+        ]
+    )
+    fig = _base(fig, "Répartition des niveaux de risque", height=300)
+    fig.update_layout(showlegend=False)
+    fig.update_xaxes(title_text="Nombre de transactions", range=[0, max(values + [1]) * 1.18])
+    return fig
+
+
+def analysis_donut(normal: int, suspicious: int) -> go.Figure:
+    fig = go.Figure(
+        data=[
+            go.Pie(
+                labels=["Normale", "Suspecte"],
+                values=[int(normal or 0), int(suspicious or 0)],
+                hole=0.72,
+                marker=dict(colors=[TEAL, RED], line=dict(color="#fff", width=3)),
+                textinfo="label+percent",
+                textfont=dict(size=12),
+                hovertemplate="%{label}<br>%{value} (%{percent})<extra></extra>",
+                sort=False,
+            )
+        ]
+    )
+    total = int(normal or 0) + int(suspicious or 0)
+    fig = _base(fig, "Verdict de l'analyse automatique", height=300)
+    fig.update_layout(
+        annotations=[
+            dict(
+                text=f"<b>{total}</b><br><span style='font-size:11px;color:#64748b'>analysées</span>",
+                x=0.5,
+                y=0.5,
+                showarrow=False,
+                font=dict(size=18, color=NAVY, family="DM Sans"),
+            )
+        ],
+        showlegend=False,
+        margin=dict(l=20, r=20, t=52, b=20),
+    )
+    return fig
+
+
+def decisions_stacked(counts: dict[str, int]) -> go.Figure:
+    order = [
+        ("PENDING_REVIEW", "En attente", AMBER),
+        ("CONFIRMED_FRAUD", "Fraude confirmée", RED),
+        ("FALSE_POSITIVE", "Faux positif", GREEN),
+        ("NOT_REQUIRED", "Sans revue", MUTED),
+    ]
+    fig = go.Figure()
+    for key, label, color in order:
+        fig.add_trace(
+            go.Bar(
+                x=[label],
+                y=[int(counts.get(key, 0) or 0)],
+                name=label,
+                marker=dict(color=color, cornerradius=5),
+                text=[int(counts.get(key, 0) or 0)],
+                textposition="outside",
+                cliponaxis=False,
+                hovertemplate="%{x} : %{y}<extra></extra>",
+            )
+        )
+    fig = _base(fig, "Décisions humaines de validation", height=300)
+    fig.update_layout(barmode="group", showlegend=False)
+    fig.update_yaxes(title_text="Nombre")
+    return fig
+
+
+def score_distribution(bins: list[dict[str, Any]]) -> go.Figure:
+    centers = [(b["bin_start"] + b["bin_end"]) / 2 for b in bins]
+    counts = [int(b["count"] or 0) for b in bins]
+    colors = [TEAL if c < 50 else (AMBER if c < 75 else RED) for c in centers]
+    fig = go.Figure(
+        data=[
+            go.Bar(
+                x=centers,
+                y=counts,
+                width=[(b["bin_end"] - b["bin_start"]) * 0.88 for b in bins],
+                marker=dict(color=colors, line=dict(width=0), cornerradius=3),
+                hovertemplate="Score %{x:.0f}<br>%{y} transactions<extra></extra>",
                 name="Effectif",
             )
         ]
     )
-    fig.update_xaxes(title_text="Score de risque (0-100)")
-    fig.update_yaxes(title_text="Nombre de transactions")
-    return _layout(fig, "Distribution des scores de risque")
-
-
-def amount_vs_risk_scatter(points: list[dict[str, Any]]) -> go.Figure:
-    if not points:
-        fig = go.Figure()
-        return _layout(fig, "Montant vs score de risque")
-    fig = px.scatter(
-        points,
-        x="amount",
-        y="risk_score",
-        color="prediction",
-        hover_name="transaction_id",
-        color_discrete_map={"NORMAL": TEAL, "SUSPICIOUS": RED},
-        labels={"amount": "Montant", "risk_score": "Score de risque", "prediction": "Décision"},
+    fig.add_vline(
+        x=50,
+        line_width=2,
+        line_dash="dash",
+        line_color=NAVY,
+        annotation_text="Seuil d'alerte",
+        annotation_position="top",
+        annotation_font=dict(size=11, color=NAVY),
     )
-    return _layout(fig, "Montant vs score de risque")
+    fig = _base(fig, "Distribution des scores de risque (0–100)", height=320)
+    fig.update_layout(showlegend=False)
+    fig.update_xaxes(title_text="Score de risque", range=[0, 100])
+    fig.update_yaxes(title_text="Transactions")
+    return fig
+
+
+# Compatibilité éventuelle anciens appels
+def pie_counts(counts: dict[str, int], title: str, label_map: dict[str, str] | None = None) -> go.Figure:
+    label_map = label_map or {}
+    if set(counts.keys()) <= set(LEVEL_ORDER):
+        return risk_levels_horizontal(counts)
+    if set(counts.keys()) <= {"NORMAL", "SUSPICIOUS"}:
+        return analysis_donut(int(counts.get("NORMAL") or 0), int(counts.get("SUSPICIOUS") or 0))
+    keys = list(counts.keys())
+    fig = go.Figure(
+        data=[
+            go.Pie(
+                labels=[label_map.get(k, k) for k in keys],
+                values=[int(counts[k] or 0) for k in keys],
+                hole=0.65,
+            )
+        ]
+    )
+    return _base(fig, title)
+
+
+def timeseries_chart(points: list[dict[str, Any]], title: str = "Évolution des transactions") -> go.Figure:
+    return activity_area_chart(points)
+
+
+def histogram_chart(bins: list[dict[str, Any]]) -> go.Figure:
+    return score_distribution(bins)
+
+
+def review_status_bar(counts: dict[str, int]) -> go.Figure:
+    return decisions_stacked(counts)

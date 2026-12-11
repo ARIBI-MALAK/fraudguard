@@ -19,7 +19,8 @@ import threading
 from datetime import datetime
 from typing import Any, Mapping, Protocol
 
-from pymongo import ASCENDING, DESCENDING, MongoClient
+from pymongo import ASCENDING, DESCENDING, ReturnDocument
+from pymongo import MongoClient
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from database.queries import (
@@ -30,6 +31,11 @@ from database.queries import (
     TransactionQuery,
     ensure_utc,
     public_document,
+)
+from database.review import (
+    ReviewConflictError,
+    apply_review_decision,
+    default_review_for_legacy_document,
 )
 
 logger = logging.getLogger("fraud_api.mongo")
@@ -74,11 +80,34 @@ class TransactionRepository(Protocol):
 
     def list_transactions(self, query: TransactionQuery) -> tuple[list[dict[str, Any]], int]: ...
 
+    def submit_review(
+        self,
+        transaction_id: str,
+        *,
+        status: str,
+        comment: str | None,
+        reviewer_id: str,
+        expected_version: int,
+    ) -> dict[str, Any]: ...
+
+    def list_review_history(
+        self,
+        *,
+        limit: int,
+        offset: int,
+        reviewer_id: str | None = None,
+        to_status: str | None = None,
+        from_utc: datetime | None = None,
+        to_utc: datetime | None = None,
+    ) -> tuple[list[dict[str, Any]], int]: ...
+
     def stats_overview(self, window: StatsWindow) -> dict[str, Any]: ...
 
     def stats_timeseries(self, window: StatsWindow, bucket: TimeBucket) -> list[dict[str, Any]]: ...
 
     def stats_risk(self, window: StatsWindow) -> dict[str, Any]: ...
+
+    def stats_operational(self, window: StatsWindow | None = None) -> dict[str, Any]: ...
 
     def close(self) -> None: ...
 
@@ -132,6 +161,8 @@ class MongoTransactionRepository:
                 self._collection.create_index([("created_at", DESCENDING)], name="created_at_desc")
                 self._collection.create_index([("result.risk_level", ASCENDING)], name="risk_level")
                 self._collection.create_index([("result.prediction", ASCENDING), ("created_at", DESCENDING)], name="prediction_created")
+                self._collection.create_index([("review.status", ASCENDING), ("created_at", DESCENDING)], name="review_status_created")
+                self._collection.create_index([("review.updated_at", DESCENDING)], name="review_updated_desc")
             except PyMongoError as exc:
                 logger.error("Could not create MongoDB indexes: %s", type(exc).__name__)
                 raise RepositoryUnavailableError("MongoDB indexes could not be created") from exc
@@ -336,6 +367,202 @@ class MongoTransactionRepository:
             "window": _window_payload(window),
             "sample_size": len(scores),
             "scatter_size": len(scatter),
+        }
+
+    def submit_review(
+        self,
+        transaction_id: str,
+        *,
+        status: str,
+        comment: str | None,
+        reviewer_id: str,
+        expected_version: int,
+    ) -> dict[str, Any]:
+        """Atomically apply a human decision (optimistic lock on ``review.version``)."""
+        try:
+            raw = self._collection.find_one({"transaction_id": transaction_id})
+        except PyMongoError as exc:
+            raise RepositoryUnavailableError("MongoDB is not reachable") from exc
+        if raw is None:
+            raise TransactionNotFoundError(transaction_id)
+
+        # Materialize a legacy review view so validation runs on a complete structure.
+        working = dict(raw)
+        if "review" not in working:
+            working["review"] = default_review_for_legacy_document(working)
+            working["review_history"] = list(working.get("review_history") or [])
+
+        updated = apply_review_decision(
+            working,
+            new_status=status,
+            comment=comment or "",
+            reviewer_id=reviewer_id,
+            expected_version=expected_version,
+        )
+
+        # Optimistic lock: match the version the client read (legacy docs: review absent ⇒ version 1).
+        if "review" in raw:
+            filt: dict[str, Any] = {"transaction_id": transaction_id, "review.version": expected_version}
+        else:
+            if expected_version != 1:
+                raise ReviewConflictError(
+                    f"Version conflict: expected {expected_version}, current is 1. Reload and retry.",
+                    transaction_id=transaction_id,
+                )
+            filt = {"transaction_id": transaction_id, "review": {"$exists": False}}
+
+        payload = {"review": updated["review"], "review_history": updated["review_history"]}
+        try:
+            saved = self._collection.find_one_and_update(
+                filt,
+                {"$set": payload},
+                return_document=ReturnDocument.AFTER,
+            )
+        except PyMongoError as exc:
+            logger.error("MongoDB review update failed: %s", type(exc).__name__)
+            raise RepositoryUnavailableError("the review could not be stored") from exc
+        if saved is None:
+            raise ReviewConflictError(
+                "Version conflict or the transaction was modified concurrently. Reload and retry.",
+                transaction_id=transaction_id,
+            )
+        return public_document(saved, include_features=True)
+
+    def list_review_history(
+        self,
+        *,
+        limit: int,
+        offset: int,
+        reviewer_id: str | None = None,
+        to_status: str | None = None,
+        from_utc: datetime | None = None,
+        to_utc: datetime | None = None,
+    ) -> tuple[list[dict[str, Any]], int]:
+        """Flatten ``review_history`` entries across transactions (newest first)."""
+        match: dict[str, Any] = {"review_history.0": {"$exists": True}}
+        pipeline: list[dict[str, Any]] = [
+            {"$match": match},
+            {"$project": {"transaction_id": 1, "amount": "$transaction.Amount", "review_history": 1, "result": 1}},
+            {"$unwind": "$review_history"},
+        ]
+        entry_match: dict[str, Any] = {}
+        if reviewer_id:
+            entry_match["review_history.reviewer_id"] = reviewer_id
+        if to_status:
+            entry_match["review_history.to_status"] = to_status
+        if from_utc is not None or to_utc is not None:
+            at: dict[str, Any] = {}
+            if from_utc is not None:
+                at["$gte"] = ensure_utc(from_utc)
+            if to_utc is not None:
+                at["$lte"] = ensure_utc(to_utc)
+            entry_match["review_history.at"] = at
+        if entry_match:
+            pipeline.append({"$match": entry_match})
+        pipeline.extend(
+            [
+                {"$sort": {"review_history.at": -1}},
+                {
+                    "$facet": {
+                        "total": [{"$count": "n"}],
+                        "items": [
+                            {"$skip": offset},
+                            {"$limit": limit},
+                            {
+                                "$project": {
+                                    "_id": 0,
+                                    "transaction_id": 1,
+                                    "amount": 1,
+                                    "prediction": "$result.prediction",
+                                    "risk_level": "$result.risk_level",
+                                    "risk_score": "$result.risk_score",
+                                    "from_status": "$review_history.from_status",
+                                    "to_status": "$review_history.to_status",
+                                    "comment": "$review_history.comment",
+                                    "reviewer_id": "$review_history.reviewer_id",
+                                    "at": "$review_history.at",
+                                    "version": "$review_history.version",
+                                }
+                            },
+                        ],
+                    }
+                },
+            ]
+        )
+        try:
+            rows = list(self._collection.aggregate(pipeline))
+        except PyMongoError as exc:
+            raise RepositoryUnavailableError("MongoDB is not reachable") from exc
+        facet = rows[0] if rows else {"total": [], "items": []}
+        total = int(facet["total"][0]["n"]) if facet.get("total") else 0
+        items = []
+        for item in facet.get("items") or []:
+            item["at"] = _iso(item.get("at"))
+            items.append(item)
+        return items, total
+
+    def stats_operational(self, window: StatsWindow | None = None) -> dict[str, Any]:
+        """Live API transactions only (never the ULB historical dataset)."""
+        window = window or StatsWindow()
+        filt = window.mongo_filter()
+        match = {"$match": filt} if filt else {"$match": {}}
+        pipeline = [
+            match,
+            {
+                "$group": {
+                    "_id": None,
+                    "total_received": {"$sum": 1},
+                    "pending_review": {"$sum": {"$cond": [{"$eq": ["$review.status", "PENDING_REVIEW"]}, 1, 0]}},
+                    "confirmed_fraud": {"$sum": {"$cond": [{"$eq": ["$review.status", "CONFIRMED_FRAUD"]}, 1, 0]}},
+                    "false_positive": {"$sum": {"$cond": [{"$eq": ["$review.status", "FALSE_POSITIVE"]}, 1, 0]}},
+                    "not_required": {"$sum": {"$cond": [{"$eq": ["$review.status", "NOT_REQUIRED"]}, 1, 0]}},
+                    "suspicious_analysis": {"$sum": {"$cond": [{"$eq": ["$result.prediction", "SUSPICIOUS"]}, 1, 0]}},
+                    "normal_analysis": {"$sum": {"$cond": [{"$eq": ["$result.prediction", "NORMAL"]}, 1, 0]}},
+                }
+            },
+        ]
+        by_level_pipeline = [match, {"$group": {"_id": "$result.risk_level", "count": {"$sum": 1}}}]
+        try:
+            rows = list(self._collection.aggregate(pipeline))
+            levels = list(self._collection.aggregate(by_level_pipeline))
+            # Legacy docs without review.status: count via application of default rules is expensive;
+            # treat missing review as absent from status buckets (retro-compat list still works).
+            legacy = self._collection.count_documents({**filt, "review": {"$exists": False}}) if not filt else self._collection.count_documents({"review": {"$exists": False}, **filt})
+        except PyMongoError as exc:
+            raise RepositoryUnavailableError("MongoDB is not reachable") from exc
+
+        by_risk = {name: 0 for name in ("LOW", "MEDIUM", "HIGH", "CRITICAL")}
+        for row in levels:
+            if row["_id"] in by_risk:
+                by_risk[row["_id"]] = int(row["count"])
+
+        if not rows:
+            return {
+                "total_received": 0,
+                "pending_review": 0,
+                "confirmed_fraud": 0,
+                "false_positive": 0,
+                "not_required": 0,
+                "legacy_without_review": 0,
+                "suspicious_analysis": 0,
+                "normal_analysis": 0,
+                "by_risk_level": by_risk,
+                "window": _window_payload(window),
+                "source": "api_transactions",
+            }
+        row = rows[0]
+        return {
+            "total_received": int(row["total_received"]),
+            "pending_review": int(row["pending_review"]),
+            "confirmed_fraud": int(row["confirmed_fraud"]),
+            "false_positive": int(row["false_positive"]),
+            "not_required": int(row["not_required"]),
+            "legacy_without_review": int(legacy),
+            "suspicious_analysis": int(row["suspicious_analysis"]),
+            "normal_analysis": int(row["normal_analysis"]),
+            "by_risk_level": by_risk,
+            "window": _window_payload(window),
+            "source": "api_transactions",
         }
 
     def close(self) -> None:

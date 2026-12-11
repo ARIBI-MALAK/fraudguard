@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from database.mongo import DuplicateTransactionError, RepositoryUnavailableError, TransactionNotFoundError
+from database.review import InvalidReviewTransitionError, ReviewConflictError
 from src.prediction.predictor import InvalidTransactionError
 
 logger = logging.getLogger("fraud_api")
@@ -79,6 +80,20 @@ def register_error_handlers(app: FastAPI) -> None:
     async def _not_found(request: Request, exc: TransactionNotFoundError) -> JSONResponse:
         return error_response(request, 404, "transaction_not_found", f"transaction_id '{exc.transaction_id}' was not found.")
 
+    @app.exception_handler(ReviewConflictError)
+    async def _review_conflict(request: Request, exc: ReviewConflictError) -> JSONResponse:
+        return error_response(request, 409, "review_conflict", exc.message)
+
+    @app.exception_handler(InvalidReviewTransitionError)
+    async def _review_invalid(request: Request, exc: InvalidReviewTransitionError) -> JSONResponse:
+        return error_response(
+            request,
+            422,
+            "validation_error",
+            exc.message,
+            [{"field": "status", "message": exc.message, "type": "value_error"}],
+        )
+
     @app.exception_handler(RepositoryUnavailableError)
     async def _db_down(request: Request, exc: RepositoryUnavailableError) -> JSONResponse:
         # Keep a single code for all MongoDB outages (write or read).
@@ -91,7 +106,7 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(ModelUnavailableError)
     async def _model_down(request: Request, exc: ModelUnavailableError) -> JSONResponse:
-        return error_response(request, 503, "model_unavailable", "The fraud model is not loaded.")
+        return error_response(request, 503, "detection_engine_unavailable", "The detection engine is not available.")
 
     @app.exception_handler(StarletteHTTPException)
     async def _http(request: Request, exc: StarletteHTTPException) -> JSONResponse:

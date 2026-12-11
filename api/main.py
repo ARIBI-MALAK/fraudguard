@@ -19,7 +19,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 
 from api.errors import register_error_handlers
-from api.routes import health, predict, stats, transactions
+from api.routes import health, predict, reviews, stats, transactions
 from api.schemas import MODEL_FEATURES
 from database.mongo import MongoTransactionRepository, TransactionRepository
 from src.config import Settings, get_settings
@@ -28,12 +28,13 @@ from src.prediction.predictor import FraudPredictor
 logger = logging.getLogger("fraud_api")
 
 DESCRIPTION = """
-Scores a card transaction with the final fraud model and stores every transaction and
-result in MongoDB (`fraud_detection_db.transactions`). Also exposes read-only history and
-statistics endpoints for the Streamlit dashboard.
+FraudGuard API: scores card transactions, stores them in MongoDB
+(`fraud_detection_db.transactions`), exposes operational / historical statistics, and
+supports human review of alerts.
 
-* `risk_score` is a 0-100 rescaling of the model score for triage - **not a probability of fraud**.
-* `SUSPICIOUS` means the model estimates elevated risk; it is not confirmed fraud.
+* `risk_score` is a 0-100 triage score — **not a probability of fraud**.
+* `SUSPICIOUS` means elevated risk estimated by the detection engine; it is not confirmed fraud.
+* Public responses never expose detection-engine algorithm names, versions or MLflow ids.
 """
 
 
@@ -96,6 +97,7 @@ def create_app(
     app.include_router(health.router)
     app.include_router(predict.router)
     app.include_router(transactions.router)
+    app.include_router(reviews.router)
     app.include_router(stats.router)
     return app
 
