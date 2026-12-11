@@ -10,6 +10,7 @@ Safety rules enforced here:
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -18,7 +19,13 @@ from pymongo.errors import PyMongoError
 
 from api.main import create_app
 from api.schemas import MODEL_FEATURES
-from database.mongo import DuplicateTransactionError, MongoTransactionRepository, RepositoryUnavailableError
+from database.mongo import (
+    DuplicateTransactionError,
+    MongoTransactionRepository,
+    RepositoryUnavailableError,
+    TransactionNotFoundError,
+)
+from database.queries import StatsWindow, TransactionQuery
 from src.config import get_settings
 from tests.test_api import make_predictor, payload
 
@@ -105,3 +112,65 @@ def test_full_api_flow_against_mongodb(repository, mongo_client):
     assert list(stored["transaction"]) == list(MODEL_FEATURES) and "Time" not in stored
     assert stored["result"]["prediction"] == "SUSPICIOUS" and stored["model"]["name"] == "stub"
     assert stored["created_at"] is not None and stored["request_id"] == ok.headers["X-Request-ID"]
+
+
+def _full_doc(tid: str, amount: float, prediction: str, risk_level: str, risk_score: float, created_at: datetime) -> dict:
+    return {
+        "transaction_id": tid,
+        "request_id": "r-" + tid,
+        "created_at": created_at,
+        "transaction": {**{f"V{i}": 0.0 for i in range(1, 29)}, "Amount": amount},
+        "result": {
+            "prediction": prediction,
+            "fraud_prediction": prediction == "SUSPICIOUS",
+            "risk_score": risk_score,
+            "risk_level": risk_level,
+            "model_score": 0.5,
+            "score_type": "classifier_output_uncalibrated",
+            "decision_threshold": 0.285,
+            "scored_at": created_at.isoformat(timespec="seconds"),
+        },
+        "model": {"name": "stub", "version": "v-test"},
+    }
+
+
+def test_read_methods_and_aggregations(repository):
+    base = datetime(2026, 12, 10, 10, 0, tzinfo=timezone.utc)
+    repository.insert(_full_doc("a", 10.0, "NORMAL", "LOW", 5.0, base))
+    repository.insert(_full_doc("b", 80.0, "SUSPICIOUS", "HIGH", 70.0, base + timedelta(hours=1)))
+    repository.insert(_full_doc("c", 150.0, "SUSPICIOUS", "CRITICAL", 90.0, base + timedelta(hours=2)))
+
+    detail = repository.get_by_id("b")
+    assert detail["transaction_id"] == "b" and detail["transaction"]["Amount"] == 80.0
+    with pytest.raises(TransactionNotFoundError):
+        repository.get_by_id("missing")
+
+    items, total = repository.list_transactions(TransactionQuery(prediction="SUSPICIOUS", sort="risk_score_desc", limit=10))
+    assert total == 2 and [i["transaction_id"] for i in items] == ["c", "b"]
+
+    overview = repository.stats_overview(StatsWindow())
+    assert overview["total_transactions"] == 3 and overview["suspicious_count"] == 2
+    assert overview["by_risk_level"]["CRITICAL"] == 1
+
+    series = repository.stats_timeseries(StatsWindow(from_utc=base, to_utc=base + timedelta(days=1)), "hour")
+    assert len(series) == 3 and series[0]["total"] == 1
+
+    risk = repository.stats_risk(StatsWindow())
+    assert risk["sample_size"] == 3 and sum(b["count"] for b in risk["histogram"]) == 3
+    assert risk["by_prediction"]["SUSPICIOUS"] == 2
+
+
+def test_read_api_against_mongodb(repository):
+    base = datetime(2026, 12, 10, 8, 0, tzinfo=timezone.utc)
+    repository.insert(_full_doc("api-1", 11.0, "NORMAL", "LOW", 8.0, base))
+    repository.insert(_full_doc("api-2", 99.0, "SUSPICIOUS", "HIGH", 66.0, base + timedelta(hours=2)))
+    with TestClient(create_app(predictor=make_predictor(), repository=repository)) as c:
+        listed = c.get("/transactions", params={"prediction": "SUSPICIOUS"})
+        assert listed.status_code == 200 and listed.json()["total"] == 1
+        detail = c.get("/transactions/api-2")
+        assert detail.status_code == 200 and detail.json()["result"]["risk_level"] == "HIGH"
+        assert c.get("/stats/overview").json()["total_transactions"] == 2
+        ts = c.get("/stats/timeseries", params={"bucket": "hour", "from": "2026-12-10T00:00:00Z", "to": "2026-12-11T00:00:00Z"})
+        assert ts.status_code == 200 and len(ts.json()["points"]) == 2
+        assert c.get("/stats/risk").json()["scatter_size"] == 2
+        assert c.get("/transactions/nope").status_code == 404

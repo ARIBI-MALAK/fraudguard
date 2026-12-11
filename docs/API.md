@@ -1,8 +1,9 @@
-# Fraud Detection API (Phase 5)
+# Fraud Detection API (Phases 5–6)
 
 FastAPI service that scores one card transaction with the final model
 (`models/fraud_model.joblib`, XGBoost v1) and stores every transaction and its result in
-MongoDB (`fraud_detection_db.transactions`).
+MongoDB (`fraud_detection_db.transactions`). Phase 6 adds read-only history and statistics
+endpoints for the Streamlit dashboard.
 
 * The model is loaded **once at startup**. It is never retrained or modified.
 * `risk_score` is a 0-100 rescaling of the model score for triage - **not a probability of fraud**.
@@ -26,6 +27,7 @@ MongoDB (`fraud_detection_db.transactions`).
 | `MONGODB_COLLECTION` | `transactions` | Collection that receives the documents |
 | `MONGODB_TIMEOUT_MS` | `3000` | How long to wait for MongoDB before answering 503 |
 | `MODEL_DIR` | `models` | Folder with the model and its metadata |
+| `API_BASE_URL` | `http://127.0.0.1:8000` | Base URL used by the Streamlit dashboard client |
 
 The API never reads `data/raw/creditcard.csv`.
 
@@ -41,8 +43,8 @@ Interactive documentation (Swagger UI): <http://127.0.0.1:8000/docs> - OpenAPI: 
 ## Tests
 
 ```powershell
-python -m pytest tests/test_api.py                 # unit tests: stub model + in-memory repository (no MongoDB needed)
-python -m pytest tests/test_mongo_integration.py   # needs MongoDB; uses ONLY the database fraud_detection_db_test
+python -m pytest tests/test_api.py tests/test_api_reads.py tests/test_dashboard_client.py
+python -m pytest tests/test_mongo_integration.py   # needs MongoDB; uses ONLY fraud_detection_db_test
 python -m pytest                                   # everything
 ```
 
@@ -127,9 +129,48 @@ Every error has the same shape and never echoes submitted values or internal det
 | 503 | `database_unavailable` | MongoDB unreachable or the write not acknowledged. The prediction is **not** recorded or announced. |
 | 503 | `model_unavailable` | The model could not be loaded at startup (see `/health`). |
 | 500 | `internal_error` | Unexpected error (details only in the server log). |
+| 404 | `transaction_not_found` | Unknown `transaction_id` on `GET /transactions/{id}`. |
 | 404 / 405 | `not_found` / `method_not_allowed` | Unknown route / wrong method. |
 
 Each response has an `X-Request-ID` header; the same id is stored in the MongoDB document (`request_id`).
+
+## Read endpoints (Phase 6)
+
+All dates are UTC. Reads never modify documents. Maximum page size: **100**.
+
+### `GET /transactions`
+
+Paginated history. Query parameters:
+
+| Param | Default | Notes |
+|---|---|---|
+| `limit` | 25 | 1–100 |
+| `offset` | 0 | ≥ 0 |
+| `sort` | `created_at_desc` | also `created_at_asc`, `risk_score_*`, `amount_*` |
+| `prediction` | — | `NORMAL` or `SUSPICIOUS` |
+| `risk_level` | — | `LOW` / `MEDIUM` / `HIGH` / `CRITICAL` |
+| `min_risk_score` / `max_risk_score` | — | 0–100 |
+| `min_amount` / `max_amount` | — | ≥ 0 |
+| `from` / `to` | — | ISO-8601 UTC bounds on `created_at` |
+| `q` | — | substring match on `transaction_id` |
+
+Response: `{ items, total, limit, offset }` — list items omit the raw feature vector (only `amount`).
+
+### `GET /transactions/{transaction_id}`
+
+Full document including `transaction` (V1–V28, Amount). `404` if unknown.
+
+### `GET /stats/overview`
+
+KPIs: totals, suspicious rate, averages, counts by `risk_level`. Optional `from` / `to`.
+
+### `GET /stats/timeseries`
+
+Buckets `hour` or `day` (default window: last 7 days if `from`/`to` omitted). Points: `bucket_start`, `total`, `suspicious`, `normal`, `avg_risk_score`.
+
+### `GET /stats/risk`
+
+Histogram of `risk_score` (20 bins), `amount_vs_risk` scatter (max 500 points), averages by risk level and prediction counts.
 
 ## Stored document (`fraud_detection_db.transactions`)
 
@@ -147,7 +188,7 @@ Each response has an `X-Request-ID` header; the same id is stored in the MongoDB
 ```
 
 Indexes (created automatically): unique `transaction_id` (this is what makes duplicate detection race-free),
-`created_at` (descending) and `result.risk_level`.
+`created_at` (descending), `result.risk_level`, and `(result.prediction, created_at)`.
 
-The API only **inserts**. It never updates or deletes documents, never drops anything, and refuses MongoDB's
-system databases (`admin`, `local`, `config`).
+**Writes:** the API only **inserts**. It never updates or deletes documents, never drops anything, and refuses
+MongoDB's system databases (`admin`, `local`, `config`). **Reads:** filtered finds and aggregations for the dashboard.

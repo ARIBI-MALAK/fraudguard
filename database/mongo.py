@@ -4,26 +4,36 @@ Scope and safety
     * The repository works ONLY inside the one database it is given (``fraud_detection_db``
       by default) and only inside one collection (``transactions``). It never lists, reads
       or modifies any other database. MongoDB's own system databases are refused outright.
-    * It never deletes or updates anything: documents are only inserted.
-    * A write is acknowledged by the server before ``insert`` returns, so callers can tell
-      the user "stored" only when it really is.
+    * Writes: documents are only inserted. Nothing is updated or deleted.
+    * Reads: filtered find / aggregations for the dashboard (Phase 6).
+    * A write is acknowledged by the server before ``insert`` returns.
 
-Duplicates are detected by the database itself (unique index on ``transaction_id``), which
-is race-free, instead of a "check then insert" that two concurrent requests could both pass.
+Duplicates are detected by the database itself (unique index on ``transaction_id``).
 """
 
 from __future__ import annotations
 
 import logging
+import math
 import threading
+from datetime import datetime
 from typing import Any, Mapping, Protocol
 
 from pymongo import ASCENDING, DESCENDING, MongoClient
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
+from database.queries import (
+    HISTOGRAM_BINS,
+    MAX_SCATTER_POINTS,
+    StatsWindow,
+    TimeBucket,
+    TransactionQuery,
+    ensure_utc,
+    public_document,
+)
+
 logger = logging.getLogger("fraud_api.mongo")
 
-#: MongoDB's internal databases: this application must never use them.
 SYSTEM_DATABASES = frozenset({"admin", "local", "config"})
 
 
@@ -39,8 +49,16 @@ class DuplicateTransactionError(RepositoryError):
         self.transaction_id = transaction_id
 
 
+class TransactionNotFoundError(RepositoryError):
+    """No document with this ``transaction_id``."""
+
+    def __init__(self, transaction_id: str) -> None:
+        super().__init__(f"transaction_id '{transaction_id}' was not found")
+        self.transaction_id = transaction_id
+
+
 class RepositoryUnavailableError(RepositoryError):
-    """The database cannot be reached or the write was not acknowledged."""
+    """The database cannot be reached or the operation failed."""
 
 
 class TransactionRepository(Protocol):
@@ -48,18 +66,25 @@ class TransactionRepository(Protocol):
 
     database_name: str
 
-    def ping(self) -> None:
-        """Return normally if the store is reachable, else raise ``RepositoryUnavailableError``."""
+    def ping(self) -> None: ...
 
-    def insert(self, document: Mapping[str, Any]) -> None:
-        """Store one document. Raises ``DuplicateTransactionError`` / ``RepositoryUnavailableError``."""
+    def insert(self, document: Mapping[str, Any]) -> None: ...
 
-    def close(self) -> None:
-        """Release resources."""
+    def get_by_id(self, transaction_id: str) -> dict[str, Any]: ...
+
+    def list_transactions(self, query: TransactionQuery) -> tuple[list[dict[str, Any]], int]: ...
+
+    def stats_overview(self, window: StatsWindow) -> dict[str, Any]: ...
+
+    def stats_timeseries(self, window: StatsWindow, bucket: TimeBucket) -> list[dict[str, Any]]: ...
+
+    def stats_risk(self, window: StatsWindow) -> dict[str, Any]: ...
+
+    def close(self) -> None: ...
 
 
 class MongoTransactionRepository:
-    """Stores one document per scored transaction in ``<database>.<collection>``."""
+    """Stores and reads scored transactions in ``<database>.<collection>`` only."""
 
     def __init__(
         self,
@@ -76,7 +101,6 @@ class MongoTransactionRepository:
             raise ValueError(f"refusing to use the MongoDB system database '{name}'")
         self.database_name = name
         self.collection_name = collection_name
-        # Connection is lazy: building the client never blocks and never fails if MongoDB is down.
         self._client = client or MongoClient(
             uri,
             serverSelectionTimeoutMS=timeout_ms,
@@ -90,19 +114,14 @@ class MongoTransactionRepository:
         self._indexes_ready = False
         self._lock = threading.Lock()
 
-    # --- health -----------------------------------------------------------------------
-
     def ping(self) -> None:
         try:
-            self._db.command("ping")  # server round-trip; reads and writes no data
+            self._db.command("ping")
         except PyMongoError as exc:
             logger.warning("MongoDB ping failed: %s", type(exc).__name__)
             raise RepositoryUnavailableError("MongoDB is not reachable") from exc
 
-    # --- writes -----------------------------------------------------------------------
-
     def ensure_indexes(self) -> None:
-        """Create the indexes once (idempotent). The unique one is what rejects duplicates."""
         if self._indexes_ready:
             return
         with self._lock:
@@ -112,6 +131,7 @@ class MongoTransactionRepository:
                 self._collection.create_index([("transaction_id", ASCENDING)], unique=True, name="uniq_transaction_id")
                 self._collection.create_index([("created_at", DESCENDING)], name="created_at_desc")
                 self._collection.create_index([("result.risk_level", ASCENDING)], name="risk_level")
+                self._collection.create_index([("result.prediction", ASCENDING), ("created_at", DESCENDING)], name="prediction_created")
             except PyMongoError as exc:
                 logger.error("Could not create MongoDB indexes: %s", type(exc).__name__)
                 raise RepositoryUnavailableError("MongoDB indexes could not be created") from exc
@@ -120,12 +140,239 @@ class MongoTransactionRepository:
     def insert(self, document: Mapping[str, Any]) -> None:
         self.ensure_indexes()
         try:
-            self._collection.insert_one(dict(document))  # copy: PyMongo adds "_id" to the dict it receives
-        except DuplicateKeyError as exc:  # must come before PyMongoError (it is a subclass)
+            self._collection.insert_one(dict(document))
+        except DuplicateKeyError as exc:
             raise DuplicateTransactionError(str(document.get("transaction_id"))) from exc
         except PyMongoError as exc:
             logger.error("MongoDB insert failed: %s", type(exc).__name__)
             raise RepositoryUnavailableError("the transaction could not be stored") from exc
 
+    # --- reads ------------------------------------------------------------------------
+
+    def get_by_id(self, transaction_id: str) -> dict[str, Any]:
+        try:
+            doc = self._collection.find_one({"transaction_id": transaction_id}, {"_id": 0})
+        except PyMongoError as exc:
+            logger.error("MongoDB find_one failed: %s", type(exc).__name__)
+            raise RepositoryUnavailableError("MongoDB is not reachable") from exc
+        if doc is None:
+            raise TransactionNotFoundError(transaction_id)
+        return public_document(doc, include_features=True)
+
+    def list_transactions(self, query: TransactionQuery) -> tuple[list[dict[str, Any]], int]:
+        filt = query.mongo_filter()
+        try:
+            total = self._collection.count_documents(filt)
+            cursor = (
+                self._collection.find(filt, {"_id": 0})
+                .sort(query.mongo_sort())
+                .skip(query.offset)
+                .limit(query.limit)
+            )
+            items = [public_document(doc, include_features=False) for doc in cursor]
+        except PyMongoError as exc:
+            logger.error("MongoDB list failed: %s", type(exc).__name__)
+            raise RepositoryUnavailableError("MongoDB is not reachable") from exc
+        return items, int(total)
+
+    def stats_overview(self, window: StatsWindow) -> dict[str, Any]:
+        filt = window.mongo_filter()
+        pipeline = [
+            {"$match": filt} if filt else {"$match": {}},
+            {
+                "$group": {
+                    "_id": None,
+                    "total": {"$sum": 1},
+                    "suspicious": {"$sum": {"$cond": [{"$eq": ["$result.prediction", "SUSPICIOUS"]}, 1, 0]}},
+                    "normal": {"$sum": {"$cond": [{"$eq": ["$result.prediction", "NORMAL"]}, 1, 0]}},
+                    "avg_risk_score": {"$avg": "$result.risk_score"},
+                    "avg_amount": {"$avg": "$transaction.Amount"},
+                    "sum_amount": {"$sum": "$transaction.Amount"},
+                    "max_risk_score": {"$max": "$result.risk_score"},
+                    "min_created_at": {"$min": "$created_at"},
+                    "max_created_at": {"$max": "$created_at"},
+                }
+            },
+        ]
+        by_level_pipeline = [
+            {"$match": filt} if filt else {"$match": {}},
+            {"$group": {"_id": "$result.risk_level", "count": {"$sum": 1}}},
+        ]
+        try:
+            rows = list(self._collection.aggregate(pipeline))
+            levels = list(self._collection.aggregate(by_level_pipeline))
+        except PyMongoError as exc:
+            logger.error("MongoDB overview aggregate failed: %s", type(exc).__name__)
+            raise RepositoryUnavailableError("MongoDB is not reachable") from exc
+
+        by_risk = {name: 0 for name in ("LOW", "MEDIUM", "HIGH", "CRITICAL")}
+        for row in levels:
+            if row["_id"] in by_risk:
+                by_risk[row["_id"]] = int(row["count"])
+
+        if not rows:
+            return {
+                "total_transactions": 0,
+                "suspicious_count": 0,
+                "normal_count": 0,
+                "suspicious_rate": 0.0,
+                "avg_risk_score": None,
+                "avg_amount": None,
+                "sum_amount": 0.0,
+                "max_risk_score": None,
+                "by_risk_level": by_risk,
+                "window": _window_payload(window),
+                "data_from": None,
+                "data_to": None,
+            }
+
+        row = rows[0]
+        total = int(row["total"])
+        suspicious = int(row["suspicious"])
+        return {
+            "total_transactions": total,
+            "suspicious_count": suspicious,
+            "normal_count": int(row["normal"]),
+            "suspicious_rate": (suspicious / total) if total else 0.0,
+            "avg_risk_score": _round_or_none(row.get("avg_risk_score"), 4),
+            "avg_amount": _round_or_none(row.get("avg_amount"), 4),
+            "sum_amount": float(row.get("sum_amount") or 0.0),
+            "max_risk_score": _round_or_none(row.get("max_risk_score"), 4),
+            "by_risk_level": by_risk,
+            "window": _window_payload(window),
+            "data_from": _iso(row.get("min_created_at")),
+            "data_to": _iso(row.get("max_created_at")),
+        }
+
+    def stats_timeseries(self, window: StatsWindow, bucket: TimeBucket) -> list[dict[str, Any]]:
+        filt = window.mongo_filter()
+        unit = "hour" if bucket == "hour" else "day"
+        pipeline = [
+            {"$match": filt} if filt else {"$match": {}},
+            {
+                "$group": {
+                    "_id": {"$dateTrunc": {"date": "$created_at", "unit": unit, "timezone": "UTC"}},
+                    "total": {"$sum": 1},
+                    "suspicious": {"$sum": {"$cond": [{"$eq": ["$result.prediction", "SUSPICIOUS"]}, 1, 0]}},
+                    "normal": {"$sum": {"$cond": [{"$eq": ["$result.prediction", "NORMAL"]}, 1, 0]}},
+                    "avg_risk_score": {"$avg": "$result.risk_score"},
+                }
+            },
+            {"$sort": {"_id": 1}},
+            {"$limit": 500},
+        ]
+        try:
+            rows = list(self._collection.aggregate(pipeline))
+        except PyMongoError as exc:
+            logger.error("MongoDB timeseries aggregate failed: %s", type(exc).__name__)
+            raise RepositoryUnavailableError("MongoDB is not reachable") from exc
+        return [
+            {
+                "bucket_start": _iso(row["_id"]),
+                "total": int(row["total"]),
+                "suspicious": int(row["suspicious"]),
+                "normal": int(row["normal"]),
+                "avg_risk_score": _round_or_none(row.get("avg_risk_score"), 4),
+            }
+            for row in rows
+            if row.get("_id") is not None
+        ]
+
+    def stats_risk(self, window: StatsWindow) -> dict[str, Any]:
+        filt = window.mongo_filter()
+        match = {"$match": filt} if filt else {"$match": {}}
+        try:
+            scores: list[float] = []
+            for doc in self._collection.find(filt, {"result.risk_score": 1, "_id": 0}).limit(50_000):
+                value = (doc.get("result") or {}).get("risk_score")
+                if value is not None:
+                    scores.append(float(value))
+
+            by_level = list(
+                self._collection.aggregate(
+                    [match, {"$group": {"_id": "$result.risk_level", "count": {"$sum": 1}, "avg_amount": {"$avg": "$transaction.Amount"}, "avg_risk_score": {"$avg": "$result.risk_score"}}}]
+                )
+            )
+            by_prediction = list(
+                self._collection.aggregate([match, {"$group": {"_id": "$result.prediction", "count": {"$sum": 1}}}])
+            )
+            scatter_cursor = (
+                self._collection.find(filt, {"_id": 0, "transaction.Amount": 1, "result.risk_score": 1, "result.prediction": 1, "transaction_id": 1})
+                .sort([("created_at", -1)])
+                .limit(MAX_SCATTER_POINTS)
+            )
+            scatter = [
+                {
+                    "transaction_id": d.get("transaction_id"),
+                    "amount": float((d.get("transaction") or {}).get("Amount") or 0.0),
+                    "risk_score": float((d.get("result") or {}).get("risk_score") or 0.0),
+                    "prediction": (d.get("result") or {}).get("prediction"),
+                }
+                for d in scatter_cursor
+            ]
+        except PyMongoError as exc:
+            logger.error("MongoDB risk aggregate failed: %s", type(exc).__name__)
+            raise RepositoryUnavailableError("MongoDB is not reachable") from exc
+
+        histogram = _histogram(scores, HISTOGRAM_BINS)
+        level_map = {name: {"count": 0, "avg_amount": None, "avg_risk_score": None} for name in ("LOW", "MEDIUM", "HIGH", "CRITICAL")}
+        for row in by_level:
+            if row["_id"] in level_map:
+                level_map[row["_id"]] = {
+                    "count": int(row["count"]),
+                    "avg_amount": _round_or_none(row.get("avg_amount"), 4),
+                    "avg_risk_score": _round_or_none(row.get("avg_risk_score"), 4),
+                }
+        pred_map = {"NORMAL": 0, "SUSPICIOUS": 0}
+        for row in by_prediction:
+            if row["_id"] in pred_map:
+                pred_map[row["_id"]] = int(row["count"])
+
+        return {
+            "histogram": histogram,
+            "amount_vs_risk": scatter,
+            "by_risk_level": level_map,
+            "by_prediction": pred_map,
+            "window": _window_payload(window),
+            "sample_size": len(scores),
+            "scatter_size": len(scatter),
+        }
+
     def close(self) -> None:
         self._client.close()
+
+
+def _window_payload(window: StatsWindow) -> dict[str, str | None]:
+    return {"from": _iso(window.from_utc), "to": _iso(window.to_utc)}
+
+
+def _iso(value: Any) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return ensure_utc(value).isoformat(timespec="seconds")
+    return str(value)
+
+
+def _round_or_none(value: Any, digits: int) -> float | None:
+    if value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if math.isnan(number) or math.isinf(number):
+        return None
+    return round(number, digits)
+
+
+def _histogram(scores: list[float], bins: int) -> list[dict[str, float | int]]:
+    if not scores:
+        return [{"bin_start": i * (100 / bins), "bin_end": (i + 1) * (100 / bins), "count": 0} for i in range(bins)]
+    width = 100.0 / bins
+    counts = [0] * bins
+    for score in scores:
+        clipped = min(max(float(score), 0.0), 100.0)
+        idx = min(int(clipped / width), bins - 1) if clipped < 100 else bins - 1
+        counts[idx] += 1
+    return [{"bin_start": round(i * width, 4), "bin_end": round((i + 1) * width, 4), "count": counts[i]} for i in range(bins)]

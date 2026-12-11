@@ -19,7 +19,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 
 from api.errors import register_error_handlers
-from api.routes import health, predict
+from api.routes import health, predict, stats, transactions
 from api.schemas import MODEL_FEATURES
 from database.mongo import MongoTransactionRepository, TransactionRepository
 from src.config import Settings, get_settings
@@ -29,7 +29,8 @@ logger = logging.getLogger("fraud_api")
 
 DESCRIPTION = """
 Scores a card transaction with the final fraud model and stores every transaction and
-result in MongoDB (`fraud_detection_db.transactions`).
+result in MongoDB (`fraud_detection_db.transactions`). Also exposes read-only history and
+statistics endpoints for the Streamlit dashboard.
 
 * `risk_score` is a 0-100 rescaling of the model score for triage - **not a probability of fraud**.
 * `SUSPICIOUS` means the model estimates elevated risk; it is not confirmed fraud.
@@ -94,6 +95,8 @@ def create_app(
     register_error_handlers(app)
     app.include_router(health.router)
     app.include_router(predict.router)
+    app.include_router(transactions.router)
+    app.include_router(stats.router)
     return app
 
 

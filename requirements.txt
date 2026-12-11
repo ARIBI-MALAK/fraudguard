@@ -29,6 +29,7 @@ pymongo>=4.6
 # --- Dashboard ---
 streamlit>=1.35
 requests>=2.31          # Streamlit / simulator -> API calls
+plotly>=5.22            # interactive charts in the Streamlit dashboard
 
 # --- Configuration ---
 python-dotenv>=1.0

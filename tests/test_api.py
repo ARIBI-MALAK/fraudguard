@@ -349,9 +349,10 @@ def test_unknown_route_and_wrong_method_use_the_same_error_shape(client):
     assert r.status_code == 405 and r.json()["error"]["code"] == "method_not_allowed"
 
 
-def test_openapi_documents_both_endpoints(client):
+def test_openapi_documents_core_and_read_endpoints(client):
     spec = client.get("/openapi.json").json()
-    assert set(spec["paths"]) == {"/health", "/predict"}
+    assert {"/health", "/predict", "/transactions", "/transactions/{transaction_id}",
+            "/stats/overview", "/stats/timeseries", "/stats/risk"} <= set(spec["paths"])
     assert {"409", "422", "503"} <= set(spec["paths"]["/predict"]["post"]["responses"])
 
 
@@ -422,11 +423,12 @@ def test_unreachable_mongodb_gives_503_without_crashing(monkeypatch):
 
 
 def test_default_database_is_fraud_detection_db(monkeypatch):
-    for var in ("MONGODB_DB_NAME", "MONGODB_COLLECTION", "MONGODB_TIMEOUT_MS"):
+    for var in ("MONGODB_DB_NAME", "MONGODB_COLLECTION", "MONGODB_TIMEOUT_MS", "API_BASE_URL"):
         monkeypatch.delenv(var, raising=False)
     s = get_settings()
     assert s.mongodb_db_name == "fraud_detection_db" and s.mongodb_collection == "transactions"
     assert s.mongodb_timeout_ms == 3000
+    assert s.api_base_url == "http://127.0.0.1:8000"
 
 
 @pytest.mark.parametrize("name", sorted(SYSTEM_DATABASES) + ["ADMIN", "", "  "])

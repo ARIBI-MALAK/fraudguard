@@ -17,7 +17,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from database.mongo import DuplicateTransactionError, RepositoryUnavailableError
+from database.mongo import DuplicateTransactionError, RepositoryUnavailableError, TransactionNotFoundError
 from src.prediction.predictor import InvalidTransactionError
 
 logger = logging.getLogger("fraud_api")
@@ -25,6 +25,15 @@ logger = logging.getLogger("fraud_api")
 
 class ModelUnavailableError(Exception):
     """The model could not be loaded at startup."""
+
+
+class QueryValidationError(Exception):
+    """Invalid combination of query parameters (HTTP 422)."""
+
+    def __init__(self, message: str, field: str = "query") -> None:
+        super().__init__(message)
+        self.message = message
+        self.field = field
 
 
 def error_response(request: Request, status: int, code: str, message: str, details: list[dict] | None = None) -> JSONResponse:
@@ -52,13 +61,33 @@ def register_error_handlers(app: FastAPI) -> None:
     async def _invalid_transaction(request: Request, exc: InvalidTransactionError) -> JSONResponse:
         return error_response(request, 422, "validation_error", str(exc))
 
+    @app.exception_handler(QueryValidationError)
+    async def _query_validation(request: Request, exc: QueryValidationError) -> JSONResponse:
+        return error_response(
+            request,
+            422,
+            "validation_error",
+            exc.message,
+            [{"field": exc.field, "message": exc.message, "type": "value_error"}],
+        )
+
     @app.exception_handler(DuplicateTransactionError)
     async def _duplicate(request: Request, exc: DuplicateTransactionError) -> JSONResponse:
         return error_response(request, 409, "duplicate_transaction", f"transaction_id '{exc.transaction_id}' already exists. Nothing was stored.")
 
+    @app.exception_handler(TransactionNotFoundError)
+    async def _not_found(request: Request, exc: TransactionNotFoundError) -> JSONResponse:
+        return error_response(request, 404, "transaction_not_found", f"transaction_id '{exc.transaction_id}' was not found.")
+
     @app.exception_handler(RepositoryUnavailableError)
     async def _db_down(request: Request, exc: RepositoryUnavailableError) -> JSONResponse:
-        return error_response(request, 503, "database_unavailable", "The transaction could not be stored in MongoDB. No prediction was recorded; retry later.")
+        # Keep a single code for all MongoDB outages (write or read).
+        message = str(exc) if str(exc) else "MongoDB is not reachable."
+        if "stored" in message.lower() or "store" in message.lower():
+            message = "The transaction could not be stored in MongoDB. No prediction was recorded; retry later."
+        elif "not reachable" in message.lower() or message == "down":
+            message = "MongoDB is not reachable. Retry later."
+        return error_response(request, 503, "database_unavailable", message)
 
     @app.exception_handler(ModelUnavailableError)
     async def _model_down(request: Request, exc: ModelUnavailableError) -> JSONResponse:

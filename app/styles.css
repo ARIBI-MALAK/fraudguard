@@ -1,0 +1,172 @@
+/* FinTech dashboard — thème clair, navy / teal, typographie soignée */
+
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap");
+
+:root {
+  --navy: #0b1f33;
+  --navy-soft: #14324d;
+  --teal: #0f766e;
+  --teal-soft: #14b8a6;
+  --surface: #f4f7fb;
+  --card: #ffffff;
+  --border: #d7e0ea;
+  --text: #10233a;
+  --muted: #5b6b7c;
+  --low: #0f766e;
+  --medium: #b45309;
+  --high: #c2410c;
+  --critical: #b91c1c;
+  --shadow: 0 10px 30px rgba(11, 31, 51, 0.06);
+}
+
+html, body, [class*="css"] {
+  font-family: "IBM Plex Sans", "DM Sans", sans-serif;
+  color: var(--text);
+}
+
+.stApp {
+  background:
+    radial-gradient(1200px 500px at 10% -10%, rgba(20, 184, 166, 0.10), transparent 55%),
+    radial-gradient(900px 400px at 100% 0%, rgba(11, 31, 51, 0.08), transparent 50%),
+    var(--surface);
+}
+
+section[data-testid="stSidebar"] {
+  background: linear-gradient(180deg, var(--navy) 0%, var(--navy-soft) 100%);
+  border-right: 1px solid rgba(255,255,255,0.06);
+}
+
+section[data-testid="stSidebar"] * {
+  color: #e8eef5 !important;
+}
+
+section[data-testid="stSidebar"] .stMarkdown a {
+  color: #9fe7dc !important;
+}
+
+.brand-mark {
+  font-family: "DM Sans", sans-serif;
+  font-weight: 700;
+  font-size: 1.35rem;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  margin-bottom: 0.15rem;
+}
+
+.brand-sub {
+  color: #9fb3c7 !important;
+  font-size: 0.85rem;
+  margin-bottom: 1.2rem;
+}
+
+.hero-title {
+  font-family: "DM Sans", sans-serif;
+  font-size: 1.9rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--navy);
+  margin-bottom: 0.25rem;
+}
+
+.hero-sub {
+  color: var(--muted);
+  margin-bottom: 1.25rem;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.9rem;
+  margin: 0.4rem 0 1.2rem 0;
+}
+
+@media (max-width: 1100px) {
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.kpi-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 1rem 1.1rem;
+  box-shadow: var(--shadow);
+}
+
+.kpi-label {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin-bottom: 0.35rem;
+}
+
+.kpi-value {
+  font-family: "DM Sans", sans-serif;
+  font-size: 1.7rem;
+  font-weight: 700;
+  color: var(--navy);
+  line-height: 1.1;
+}
+
+.kpi-hint {
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.panel {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 1rem 1.1rem 0.4rem 1.1rem;
+  box-shadow: var(--shadow);
+  margin-bottom: 1rem;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.badge-low { background: #ccfbf1; color: var(--low); }
+.badge-medium { background: #ffedd5; color: var(--medium); }
+.badge-high { background: #ffedd5; color: var(--high); }
+.badge-critical { background: #fee2e2; color: var(--critical); }
+.badge-normal { background: #e0f2fe; color: #0369a1; }
+.badge-suspicious { background: #fee2e2; color: #b91c1c; }
+
+.empty-state {
+  border: 1px dashed var(--border);
+  border-radius: 16px;
+  padding: 2rem 1.5rem;
+  text-align: center;
+  background: rgba(255,255,255,0.7);
+  color: var(--muted);
+}
+
+.error-banner {
+  border-left: 4px solid var(--critical);
+  background: #fef2f2;
+  color: #7f1d1d;
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  margin: 0.6rem 0 1rem 0;
+}
+
+.ok-banner {
+  border-left: 4px solid var(--teal);
+  background: #f0fdfa;
+  color: #115e59;
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  margin: 0.6rem 0 1rem 0;
+}
+
+.note-muted {
+  color: var(--muted);
+  font-size: 0.88rem;
+}

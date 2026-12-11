@@ -100,3 +100,119 @@ class ErrorBody(BaseModel):
 class ErrorOut(BaseModel):
     error: ErrorBody
     request_id: str | None = None
+
+
+# --- Phase 6: read models -----------------------------------------------------------------
+
+PredictionLabel = Literal["NORMAL", "SUSPICIOUS"]
+RiskLevel = Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"]
+SortOption = Literal[
+    "created_at_desc",
+    "created_at_asc",
+    "risk_score_desc",
+    "risk_score_asc",
+    "amount_desc",
+    "amount_asc",
+]
+BucketOption = Literal["hour", "day"]
+
+
+class ModelInfo(BaseModel):
+    name: str
+    version: str
+
+
+class ResultInfo(BaseModel):
+    prediction: PredictionLabel
+    fraud_prediction: bool
+    risk_score: float
+    risk_level: RiskLevel
+    model_score: float
+    score_type: str
+    decision_threshold: float
+    scored_at: str
+
+
+class TransactionSummary(BaseModel):
+    transaction_id: str
+    request_id: str | None = None
+    created_at: str
+    amount: float
+    result: ResultInfo
+    model: ModelInfo
+
+
+class TransactionDetail(TransactionSummary):
+    transaction: dict[str, float]
+
+
+class TransactionListOut(BaseModel):
+    items: list[TransactionSummary]
+    total: int
+    limit: int
+    offset: int
+
+
+class WindowOut(BaseModel):
+    from_: str | None = Field(default=None, alias="from")
+    to: str | None = None
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class OverviewStatsOut(BaseModel):
+    total_transactions: int
+    suspicious_count: int
+    normal_count: int
+    suspicious_rate: float
+    avg_risk_score: float | None
+    avg_amount: float | None
+    sum_amount: float
+    max_risk_score: float | None
+    by_risk_level: dict[str, int]
+    window: dict[str, str | None]
+    data_from: str | None
+    data_to: str | None
+
+
+class TimeseriesPoint(BaseModel):
+    bucket_start: str
+    total: int
+    suspicious: int
+    normal: int
+    avg_risk_score: float | None
+
+
+class TimeseriesOut(BaseModel):
+    bucket: BucketOption
+    points: list[TimeseriesPoint]
+    window: dict[str, str | None]
+
+
+class HistogramBin(BaseModel):
+    bin_start: float
+    bin_end: float
+    count: int
+
+
+class RiskLevelStats(BaseModel):
+    count: int
+    avg_amount: float | None
+    avg_risk_score: float | None
+
+
+class ScatterPoint(BaseModel):
+    transaction_id: str | None = None
+    amount: float
+    risk_score: float
+    prediction: PredictionLabel | None = None
+
+
+class RiskStatsOut(BaseModel):
+    histogram: list[HistogramBin]
+    amount_vs_risk: list[ScatterPoint]
+    by_risk_level: dict[str, RiskLevelStats]
+    by_prediction: dict[str, int]
+    window: dict[str, str | None]
+    sample_size: int
+    scatter_size: int

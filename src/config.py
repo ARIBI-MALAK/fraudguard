@@ -44,6 +44,8 @@ class Settings:
     mongodb_db_name: str
     mongodb_collection: str
     mongodb_timeout_ms: int
+    # --- Dashboard / clients (Phase 6) ---
+    api_base_url: str
 
 
 def get_settings() -> Settings:
@@ -68,4 +70,5 @@ def get_settings() -> Settings:
         mongodb_db_name=os.getenv("MONGODB_DB_NAME", "fraud_detection_db"),
         mongodb_collection=os.getenv("MONGODB_COLLECTION", "transactions"),
         mongodb_timeout_ms=int(os.getenv("MONGODB_TIMEOUT_MS", "3000")),
+        api_base_url=os.getenv("API_BASE_URL", "http://127.0.0.1:8000").rstrip("/"),
     )

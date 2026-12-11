@@ -1,0 +1,95 @@
+"""Client HTTP du Dashboard : parle uniquement à l'API FastAPI (jamais à MongoDB)."""
+
+from __future__ import annotations
+
+from typing import Any
+from urllib.parse import urljoin
+
+import requests
+
+from src.config import get_settings
+
+
+class ApiError(Exception):
+    """Erreur renvoyée par l'API ou problème de connexion."""
+
+    def __init__(self, message: str, *, status_code: int | None = None, code: str | None = None, details: list | None = None) -> None:
+        super().__init__(message)
+        self.message = message
+        self.status_code = status_code
+        self.code = code
+        self.details = details or []
+
+
+class ApiClient:
+    def __init__(self, base_url: str | None = None, timeout: float = 8.0) -> None:
+        self.base_url = (base_url or get_settings().api_base_url).rstrip("/") + "/"
+        self.timeout = timeout
+        self.session = requests.Session()
+        self.session.headers.update({"Accept": "application/json"})
+
+    def _url(self, path: str) -> str:
+        return urljoin(self.base_url, path.lstrip("/"))
+
+    def _request(self, method: str, path: str, **kwargs) -> Any:
+        try:
+            response = self.session.request(method, self._url(path), timeout=self.timeout, **kwargs)
+        except requests.Timeout as exc:
+            raise ApiError("Délai d'attente dépassé : l'API ne répond pas.", code="timeout") from exc
+        except requests.ConnectionError as exc:
+            raise ApiError(
+                "Impossible de joindre l'API. Vérifiez qu'elle est démarrée (uvicorn) et que API_BASE_URL est correct.",
+                code="connection_error",
+            ) from exc
+        except requests.RequestException as exc:
+            raise ApiError("Erreur réseau lors de l'appel à l'API.", code="network_error") from exc
+
+        if response.status_code >= 400:
+            payload = {}
+            try:
+                payload = response.json()
+            except ValueError:
+                pass
+            error = payload.get("error") if isinstance(payload, dict) else None
+            if isinstance(error, dict):
+                raise ApiError(
+                    str(error.get("message") or "Erreur API"),
+                    status_code=response.status_code,
+                    code=error.get("code"),
+                    details=error.get("details") or [],
+                )
+            raise ApiError(f"Erreur HTTP {response.status_code}", status_code=response.status_code, code="http_error")
+        if response.status_code == 204 or not response.content:
+            return None
+        return response.json()
+
+    def health(self) -> dict[str, Any]:
+        return self._request("GET", "/health")
+
+    def predict(self, body: dict[str, Any]) -> dict[str, Any]:
+        return self._request("POST", "/predict", json=body)
+
+    def list_transactions(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self._request("GET", "/transactions", params=_clean(params))
+
+    def get_transaction(self, transaction_id: str) -> dict[str, Any]:
+        return self._request("GET", f"/transactions/{transaction_id}")
+
+    def stats_overview(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self._request("GET", "/stats/overview", params=_clean(params))
+
+    def stats_timeseries(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self._request("GET", "/stats/timeseries", params=_clean(params))
+
+    def stats_risk(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self._request("GET", "/stats/risk", params=_clean(params))
+
+
+def _clean(params: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not params:
+        return None
+    return {k: v for k, v in params.items() if v is not None and v != ""}
+
+
+def get_client() -> ApiClient:
+    return ApiClient()
