@@ -174,6 +174,150 @@ class ApiClient:
             timeout=max(self.timeout, 120.0),
         )
 
+    def get_dataset_external_compatibility(
+        self, dataset_id: str, *, refresh: bool = False
+    ) -> dict[str, Any]:
+        return self._request(
+            "GET",
+            f"/datasets/{dataset_id}/external-compatibility",
+            params={"refresh": str(refresh).lower()},
+        )
+
+    def get_dataset_external_predictions(self, dataset_id: str) -> dict[str, Any]:
+        return self._request("GET", f"/datasets/{dataset_id}/external-predictions")
+
+    def create_dataset_external_predictions(
+        self,
+        dataset_id: str,
+        *,
+        force: bool = False,
+        chunk_size: int = 2000,
+    ) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            f"/datasets/{dataset_id}/external-predictions",
+            params={"force": str(force).lower(), "chunk_size": chunk_size},
+            timeout=max(self.timeout, 600.0),
+        )
+
+    def get_dataset_external_prediction_results(
+        self, dataset_id: str, *, offset: int = 0, limit: int = 50
+    ) -> dict[str, Any]:
+        return self._request(
+            "GET",
+            f"/datasets/{dataset_id}/external-predictions/results",
+            params={"offset": offset, "limit": limit},
+        )
+
+    def export_dataset_external_predictions_url(self, dataset_id: str) -> str:
+        base = self.base_url.rstrip("/")
+        return f"{base}/datasets/{dataset_id}/external-predictions/export"
+
+    def get_dataset_external_analytics(
+        self, dataset_id: str, params: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        return self._request(
+            "GET",
+            f"/datasets/{dataset_id}/external-predictions/analytics",
+            params=_clean(params),
+            timeout=max(self.timeout, 180.0),
+        )
+
+    def get_dataset_external_analytics_rows(
+        self, dataset_id: str, params: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        return self._request(
+            "GET",
+            f"/datasets/{dataset_id}/external-predictions/analytics/rows",
+            params=_clean(params),
+            timeout=max(self.timeout, 180.0),
+        )
+
+    def get_dataset_external_analytics_export(
+        self, dataset_id: str, kind: str, params: dict[str, Any] | None = None
+    ) -> tuple[bytes, str, str | None]:
+        suffix = {
+            "csv": "export",
+            "stats": "export-stats",
+            "report": "export-report",
+        }.get(kind, "export")
+        timeout = max(self.timeout, 180.0)
+        response = self.session.get(
+            self._url(f"/datasets/{dataset_id}/external-predictions/analytics/{suffix}"),
+            params=_clean(params),
+            timeout=timeout,
+        )
+        if response.status_code >= 400:
+            payload: dict[str, Any] = {}
+            try:
+                payload = response.json()
+            except ValueError:
+                pass
+            error = payload.get("error") if isinstance(payload, dict) else None
+            if isinstance(error, dict):
+                raise ApiError(
+                    str(error.get("message") or "Erreur API"),
+                    status_code=response.status_code,
+                    code=error.get("code"),
+                    details=error.get("details") or [],
+                )
+            raise ApiError(f"Erreur HTTP {response.status_code}", status_code=response.status_code)
+        count = response.headers.get("X-Export-Row-Count")
+        return response.content, response.headers.get("content-type") or "", count
+
+
+    def get_dataset_external_evaluation_labels(self, dataset_id: str) -> dict[str, Any]:
+        return self._request(
+            "GET",
+            f"/datasets/{dataset_id}/external-evaluation/labels",
+            timeout=max(self.timeout, 180.0),
+        )
+
+    def create_dataset_external_evaluation(
+        self,
+        dataset_id: str,
+        *,
+        label_column: str,
+        mapping: dict[str, str] | None = None,
+        force: bool = False,
+    ) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            f"/datasets/{dataset_id}/external-evaluation",
+            params={"force": str(force).lower()},
+            json={
+                "label_column": label_column,
+                "mapping": mapping or {"0": "NON_FRAUD", "1": "FRAUD"},
+            },
+            timeout=max(self.timeout, 180.0),
+        )
+
+    def get_dataset_external_evaluation(self, dataset_id: str) -> dict[str, Any]:
+        return self._request("GET", f"/datasets/{dataset_id}/external-evaluation")
+
+    def get_dataset_external_evaluation_export(self, dataset_id: str) -> bytes:
+        timeout = max(self.timeout, 180.0)
+        response = self.session.get(
+            self._url(f"/datasets/{dataset_id}/external-evaluation/export"),
+            timeout=timeout,
+        )
+        if response.status_code >= 400:
+            payload: dict[str, Any] = {}
+            try:
+                payload = response.json()
+            except ValueError:
+                pass
+            error = payload.get("error") if isinstance(payload, dict) else None
+            if isinstance(error, dict):
+                raise ApiError(
+                    str(error.get("message") or "Erreur API"),
+                    status_code=response.status_code,
+                    code=error.get("code"),
+                    details=error.get("details") or [],
+                )
+            raise ApiError(f"Erreur HTTP {response.status_code}", status_code=response.status_code)
+        return response.content
+
 
 def _clean(params: dict[str, Any] | None) -> dict[str, Any] | None:
     if not params:

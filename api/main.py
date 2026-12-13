@@ -19,13 +19,26 @@ from typing import Any
 from fastapi import FastAPI, Request
 
 from api.errors import register_error_handlers
-from api.routes import datasets, health, predict, reviews, stats, transactions
+from api.routes import (
+    dataset_external_evaluation,
+    dataset_external_predictions,
+    datasets,
+    external_fraud,
+    health,
+    predict,
+    reviews,
+    stats,
+    transactions,
+)
 from api.schemas import MODEL_FEATURES
 from database.mongo import MongoTransactionRepository, TransactionRepository
 from src.config import Settings, get_settings
+from src.data.imports import DatasetStorageError, clean_imported_datasets
+from src.external_fraud.inference import ExternalFraudInferenceEngine
 from src.prediction.predictor import FraudPredictor
 
 logger = logging.getLogger("fraud_api")
+_EXTERNAL_ENGINE_UNSET = object()
 
 DESCRIPTION = """
 FraudGuard API: scores card transactions, stores them in MongoDB
@@ -50,6 +63,19 @@ def _load_predictor(settings: Settings) -> FraudPredictor | None:
         return None
 
 
+def _load_external_engine() -> ExternalFraudInferenceEngine | None:
+    try:
+        engine = ExternalFraudInferenceEngine.load_default()
+        logger.info(
+            "External business fraud engine loaded (%s features)",
+            len(engine.feature_columns),
+        )
+        return engine
+    except Exception:
+        logger.exception("External business fraud engine could not be loaded")
+        return None
+
+
 def _build_repository(settings: Settings) -> TransactionRepository | None:
     try:
         return MongoTransactionRepository(
@@ -67,6 +93,7 @@ def create_app(
     *,
     predictor: Any | None = None,
     repository: TransactionRepository | None = None,
+    external_engine: Any | None | object = _EXTERNAL_ENGINE_UNSET,
     settings: Settings | None = None,
 ) -> FastAPI:
     """Build the app. ``predictor`` / ``repository`` can be injected (tests); otherwise they
@@ -75,7 +102,26 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         cfg = settings or get_settings()
+        # Once per API process start — never on module import and never per HTTP request.
+        if cfg.dataset_imports_clean_on_startup:
+            try:
+                result = clean_imported_datasets(cfg)
+                # Use uvicorn's logger so the message is visible in the process stdout.
+                logging.getLogger("uvicorn.error").info(
+                    "Dataset imports cleaned on startup (%s item(s) removed) under %s",
+                    len(result.get("removed") or []),
+                    result.get("imports_dir"),
+                )
+            except DatasetStorageError:
+                logging.getLogger("uvicorn.error").exception(
+                    "Dataset imports cleanup failed — refusing to start with an inconsistent imports tree"
+                )
+                raise
         app.state.predictor = predictor if predictor is not None else _load_predictor(cfg)
+        if external_engine is _EXTERNAL_ENGINE_UNSET:
+            app.state.external_engine = _load_external_engine()
+        else:
+            app.state.external_engine = external_engine
         owns_repository = repository is None
         app.state.repository = repository if repository is not None else _build_repository(cfg)
         try:
@@ -100,6 +146,9 @@ def create_app(
     app.include_router(reviews.router)
     app.include_router(stats.router)
     app.include_router(datasets.router)
+    app.include_router(dataset_external_predictions.router)
+    app.include_router(dataset_external_evaluation.router)
+    app.include_router(external_fraud.router)
     return app
 
 

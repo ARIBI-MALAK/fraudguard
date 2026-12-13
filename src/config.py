@@ -49,6 +49,14 @@ class Settings:
     # --- Dataset imports (Phase D1) — isolated from Mongo ops / ULB raw CSV ---
     dataset_imports_dir: Path
     dataset_max_upload_bytes: int
+    dataset_imports_clean_on_startup: bool
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
 def get_settings() -> Settings:
@@ -78,4 +86,6 @@ def get_settings() -> Settings:
         dataset_imports_dir=resolve_path(os.getenv("DATASET_IMPORTS_DIR", "data/processed/imports")),
         # Default 200 MiB — large enough for the ULB creditcard.csv (~150 MiB); still configurable.
         dataset_max_upload_bytes=int(os.getenv("DATASET_MAX_UPLOAD_BYTES", str(200 * 1024 * 1024))),
+        # Wipe Analyzer imports once at API process startup (never on import / HTTP).
+        dataset_imports_clean_on_startup=_env_bool("DATASET_IMPORTS_CLEAN_ON_STARTUP", True),
     )

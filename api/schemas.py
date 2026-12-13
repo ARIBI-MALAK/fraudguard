@@ -339,3 +339,226 @@ class DatasetValidationOut(BaseModel):
 
 # Re-export for older imports / docs helpers
 MIN_COMMENT_LEN = MIN_COMMENT_LENGTH
+
+
+# --- External business fraud engine (D5.4) — raw transaction in, no MongoDB ---------------
+
+
+ExternalFraudPredictionLabel = Literal["FRAUD", "NON_FRAUD"]
+
+
+class ExternalFraudTransactionIn(BaseModel):
+    """Raw kartik2112-style business transaction (13 fields). No encoded features."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "example": {
+                "trans_date_trans_time": "2020-03-15 14:22:10",
+                "amt": 25.0,
+                "merchant": "fraud_Rippin, Kub and Mann",
+                "category": "grocery_pos",
+                "gender": "F",
+                "state": "NC",
+                "city_pop": 3495,
+                "job": "Psychologist, counselling",
+                "dob": "1988-03-09",
+                "lat": 36.0788,
+                "long": -81.1781,
+                "merch_lat": 36.011293,
+                "merch_long": -82.048315,
+            }
+        },
+    )
+
+    trans_date_trans_time: str = Field(min_length=1, max_length=64)
+    amt: float = Field(ge=0)
+    merchant: str = Field(min_length=1, max_length=256)
+    category: str = Field(min_length=1, max_length=128)
+    gender: str = Field(min_length=1, max_length=16)
+    state: str = Field(min_length=1, max_length=8)
+    city_pop: int = Field(ge=0)
+    job: str = Field(min_length=1, max_length=256)
+    dob: str = Field(min_length=1, max_length=32, description="YYYY-MM-DD; used for age only, never returned.")
+    lat: float
+    long: float
+    merch_lat: float
+    merch_long: float
+
+
+class ExternalFraudPredictOut(BaseModel):
+    prediction: ExternalFraudPredictionLabel
+    risk_score: int = Field(ge=0, le=100, description="Ranking index round(raw*100), not calibrated probability.")
+    risk_level: RiskLevel
+    engine: Literal["external_business_fraud"] = "external_business_fraud"
+
+
+class ExternalFraudHealthOut(BaseModel):
+    status: Literal["healthy", "unavailable"]
+    engine: Literal["external_business_fraud"] = "external_business_fraud"
+
+
+# --- External batch prediction on imported datasets (D5.5) ---------------------------------
+
+
+class DatasetExternalCompatibilityOut(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    dataset_id: str | None = None
+    compatibility_version: int
+    assessed_at_utc: str
+    status: str
+    scoring_allowed: bool
+    required_columns: list[str]
+    present_columns: list[str]
+    missing_columns: list[str]
+    case_near_misses: list[dict[str, str]] = Field(default_factory=list)
+    row_count_hint: int | None = None
+    total_rows: int | None = None
+    valid_rows: int | None = None
+    invalid_rows: int | None = None
+    skip_reason_counts: dict[str, int] = Field(default_factory=dict)
+    scan_complete: bool = False
+    sample_preview_limit: int | None = None
+    sample_rows_checked: int
+    sample_issue_count: int
+    sample_issues: list[dict[str, Any]] = Field(default_factory=list)
+    issues: list[dict[str, Any]] = Field(default_factory=list)
+    summary: str
+    geo_bounds: dict[str, Any] = Field(default_factory=dict)
+    note: str
+
+
+class DatasetExternalBatchInfoOut(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    status: str
+    started_at: str | None = None
+    completed_at: str | None = None
+    prediction_started_at_utc: str | None = None
+    prediction_completed_at_utc: str | None = None
+    total_rows: int | None = None
+    total_rows_read: int | None = None
+    processed_rows: int | None = None
+    rows_scored: int | None = None
+    rows_skipped_invalid: int | None = None
+    fraud_predictions: int | None = None
+    predictions_fraud: int | None = None
+    non_fraud_predictions: int | None = None
+    predictions_non_fraud: int | None = None
+    fraud_percentage: float | None = None
+    risk_level_distribution: dict[str, int] | None = None
+    risk_level_counts: dict[str, int] | None = None
+    skip_reason_counts: dict[str, int] = Field(default_factory=dict)
+    coverage: str | None = None
+    chunk_size: int | None = None
+    engine: str | None = None
+    experiment_id: str | None = None
+    error_message: str | None = None
+
+
+class DatasetExternalPredictionStatusOut(BaseModel):
+    dataset_id: str
+    compatibility: DatasetExternalCompatibilityOut
+    batch: DatasetExternalBatchInfoOut
+
+
+class DatasetExternalPredictionRowOut(BaseModel):
+    row_index: int
+    prediction: ExternalFraudPredictionLabel
+    risk_score: int = Field(ge=0, le=100)
+    risk_level: RiskLevel
+
+
+class DatasetExternalPredictionResultsOut(BaseModel):
+    dataset_id: str
+    items: list[DatasetExternalPredictionRowOut]
+    offset: int
+    limit: int
+    returned: int
+    total: int
+    note: str
+
+
+class DatasetExternalAnalyticsOut(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    dataset_id: str
+    generated_at_utc: str
+    engine: Literal["external_business_fraud"]
+    status: str
+    coverage: str
+    available_dimensions: dict[str, bool]
+    filters: dict[str, Any]
+    batch: dict[str, Any]
+    kpis: dict[str, Any]
+    prediction_distribution: dict[str, int]
+    risk_level_distribution: dict[str, int]
+    score_histogram: list[dict[str, Any]]
+    categories: list[dict[str, Any]]
+    merchants: list[dict[str, Any]]
+    top_merchants_by_fraud_predictions: list[dict[str, Any]]
+    amounts: dict[str, Any]
+    filter_options: dict[str, Any]
+    note: str
+
+
+class DatasetExternalAnalyticsRowOut(BaseModel):
+    row_index: int
+    prediction: ExternalFraudPredictionLabel
+    risk_score: int = Field(ge=0, le=100)
+    risk_level: RiskLevel
+    category: str | None = None
+    merchant: str | None = None
+    amt: float | None = None
+
+
+class DatasetExternalAnalyticsResultsOut(BaseModel):
+    dataset_id: str
+    items: list[DatasetExternalAnalyticsRowOut]
+    offset: int
+    limit: int
+    returned: int
+    total: int
+    note: str
+
+
+class DatasetExternalEvaluationIn(BaseModel):
+    label_column: str = Field(min_length=1, max_length=128)
+    mapping: dict[str, str] = Field(
+        default_factory=lambda: {"0": "NON_FRAUD", "1": "FRAUD"},
+        description="Only 0=NON_FRAUD and 1=FRAUD is accepted.",
+    )
+
+
+class DatasetExternalLabelCandidatesOut(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    dataset_id: str
+    columns: list[str]
+    candidate_names_considered: list[str]
+    candidates: list[dict[str, Any]]
+    case_near_misses: list[dict[str, str]] = Field(default_factory=list)
+    rows_scanned: int
+    required_mapping: dict[str, str]
+    note: str
+
+
+class DatasetExternalEvaluationOut(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    dataset_id: str
+    batch_reference: dict[str, Any]
+    generated_at_utc: str
+    label_column: str
+    mapping: dict[str, str]
+    status: str
+    alignment: dict[str, Any]
+    confusion_matrix: dict[str, int]
+    metrics: dict[str, Any]
+    both_classes_present: bool
+    risk_level_evaluation: list[dict[str, Any]]
+    score_note: str
+    limits: list[str]
+    note: str
+    previous_run_archived_as: str | None = None

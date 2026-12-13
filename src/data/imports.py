@@ -29,6 +29,9 @@ VALIDATION_FILE = "validation_report.json"
 STATUS_IMPORTED = "imported"
 SHA_LOCKS_DIR = ".sha_locks"
 READ_CHUNK_SIZE = 1024 * 1024
+GITKEEP_FILE = ".gitkeep"
+# Names preserved when wiping imports on API startup.
+_IMPORTS_STARTUP_PRESERVE = frozenset({GITKEEP_FILE})
 
 _DATASET_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 _SHA_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -79,6 +82,75 @@ class ImportPaths:
 def imports_root(settings: Settings | None = None) -> Path:
     cfg = settings or get_settings()
     return Path(cfg.dataset_imports_dir)
+
+
+def clean_imported_datasets(settings: Settings | None = None) -> dict[str, Any]:
+    """Remove imported dataset directories under ``dataset_imports_dir``.
+
+    Preserves ``.gitkeep``. Removes dataset folders (original.csv, metadata,
+    profile/validation reports), ``.sha_locks``, and leftover ``.tmp-*`` /
+    ``.upload-*`` staging paths. Never touches ULB raw CSV, MongoDB, models,
+    or historical aggregates.
+
+    Raises :class:`DatasetStorageError` if a deletion fails (locked file, etc.)
+    so the API does not start with a half-cleaned imports tree.
+    """
+    cfg = settings or get_settings()
+    root = Path(cfg.dataset_imports_dir)
+    removed: list[str] = []
+    errors: list[str] = []
+
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise DatasetStorageError(
+            f"Could not prepare dataset imports directory for cleanup: {root}"
+        ) from exc
+
+    try:
+        children = list(root.iterdir())
+    except OSError as exc:
+        raise DatasetStorageError(f"Could not list dataset imports directory: {root}") from exc
+
+    for child in children:
+        if child.name in _IMPORTS_STARTUP_PRESERVE:
+            continue
+        try:
+            if child.is_dir():
+                shutil.rmtree(child)
+            elif child.is_file() or child.is_symlink():
+                child.unlink()
+            else:
+                # Unusual entry (e.g. broken symlink): try unlink then rmtree.
+                try:
+                    child.unlink()
+                except OSError:
+                    shutil.rmtree(child, ignore_errors=False)
+            removed.append(child.name)
+        except OSError as exc:
+            errors.append(f"{child.name}: {exc}")
+
+    if errors:
+        raise DatasetStorageError(
+            "Failed to clean dataset imports on startup (locked or inaccessible files): "
+            + "; ".join(errors)
+        )
+
+    gitkeep = root / GITKEEP_FILE
+    if not gitkeep.exists():
+        try:
+            gitkeep.touch()
+        except OSError as exc:
+            raise DatasetStorageError(
+                "Dataset imports cleanup succeeded but .gitkeep could not be restored."
+            ) from exc
+
+    return {
+        "cleaned": True,
+        "imports_dir": str(root.resolve()),
+        "removed": sorted(removed),
+        "preserved": sorted(_IMPORTS_STARTUP_PRESERVE),
+    }
 
 
 def _ensure_imports_root(root: Path) -> Path:

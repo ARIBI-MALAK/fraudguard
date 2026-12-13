@@ -61,6 +61,7 @@ def _settings(tmp_path: Path) -> Settings:
         api_base_url=base.api_base_url,
         dataset_imports_dir=tmp_path / "imports",
         dataset_max_upload_bytes=2_000_000,
+        dataset_imports_clean_on_startup=False,
     )
 
 
@@ -214,8 +215,10 @@ def test_analyzer_view_has_no_mongo_or_scoring():
     assert "FraudPredictor" not in text
     assert ".predict(" not in text
     assert ".fit(" not in text
-    # Affiche scoring_allowed
+    # Affiche scoring_allowed (ULB D3 vs External, rapports distincts)
     assert "scoring_allowed" in text
+    assert "contrat ULB" in text
+    assert "indépendant" in text.lower() or "indépendants" in text.lower()
     # Français + distinction Human Review
     assert "Human Review" in text
     assert "1 = fraude" in text or "1 = fraud" in text.lower()
@@ -229,7 +232,10 @@ def test_analyzer_ui_french_and_sections():
         "Vue d'ensemble",
         "Qualité des données",
         "Analyse des labels",
-        "Validation & compatibilité",
+        "Validation ULB (D3)",
+        "Prédiction externe",
+        "Analyse des résultats",
+        "Évaluation Ground Truth",
         "Recommandations",
         "Aucun dataset importé",
     ):

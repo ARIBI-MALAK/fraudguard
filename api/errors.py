@@ -27,6 +27,19 @@ from src.data.imports import (
 )
 from src.data.profiling import DatasetProfileError, DatasetProfileNotFoundError
 from src.data.validation import DatasetValidationError, DatasetValidationNotFoundError
+from src.external_fraud.batch_inference import (
+    ExternalBatchAlreadyCompletedError,
+    ExternalBatchInProgressError,
+    ExternalBatchNotFoundError,
+    ExternalDatasetIncompatibleError,
+)
+from src.external_fraud.evaluation import (
+    ExternalEvaluationError,
+    ExternalEvaluationExistsError,
+    ExternalEvaluationInProgressError,
+    ExternalEvaluationNotFoundError,
+)
+from src.external_fraud.exceptions import InvalidTransactionError as ExternalInvalidTransactionError
 from src.prediction.predictor import InvalidTransactionError
 
 logger = logging.getLogger("fraud_api")
@@ -34,6 +47,10 @@ logger = logging.getLogger("fraud_api")
 
 class ModelUnavailableError(Exception):
     """The model could not be loaded at startup."""
+
+
+class ExternalEngineUnavailableError(Exception):
+    """The external business fraud engine is not loaded or incompatible."""
 
 
 class QueryValidationError(Exception):
@@ -69,6 +86,29 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(InvalidTransactionError)
     async def _invalid_transaction(request: Request, exc: InvalidTransactionError) -> JSONResponse:
         return error_response(request, 422, "validation_error", str(exc))
+
+    @app.exception_handler(ExternalInvalidTransactionError)
+    async def _external_invalid_transaction(
+        request: Request, exc: ExternalInvalidTransactionError
+    ) -> JSONResponse:
+        field = getattr(exc, "field", None) or "transaction"
+        return error_response(
+            request,
+            422,
+            "validation_error",
+            "Invalid transaction data.",
+            [{"field": field, "message": "invalid_value", "type": "value_error"}],
+        )
+
+    @app.exception_handler(ExternalEngineUnavailableError)
+    async def _external_engine_down(request: Request, exc: ExternalEngineUnavailableError) -> JSONResponse:
+        _ = exc
+        return error_response(
+            request,
+            503,
+            "external_engine_unavailable",
+            "The external business fraud engine is not available.",
+        )
 
     @app.exception_handler(QueryValidationError)
     async def _query_validation(request: Request, exc: QueryValidationError) -> JSONResponse:
@@ -191,6 +231,85 @@ def register_error_handlers(app: FastAPI) -> None:
             404,
             "dataset_validation_not_found",
             f"No validation report found for dataset_id '{exc.dataset_id}'. Run POST /datasets/{{id}}/validate first.",
+        )
+
+    @app.exception_handler(ExternalDatasetIncompatibleError)
+    async def _external_dataset_incompatible(
+        request: Request, exc: ExternalDatasetIncompatibleError
+    ) -> JSONResponse:
+        return error_response(
+            request,
+            422,
+            "external_dataset_incompatible",
+            exc.message,
+            exc.details or None,
+        )
+
+    @app.exception_handler(ExternalBatchInProgressError)
+    async def _external_batch_in_progress(request: Request, exc: ExternalBatchInProgressError) -> JSONResponse:
+        return error_response(
+            request,
+            409,
+            "external_batch_in_progress",
+            f"A batch prediction is already running for dataset_id '{exc.dataset_id}'.",
+        )
+
+    @app.exception_handler(ExternalBatchAlreadyCompletedError)
+    async def _external_batch_completed(request: Request, exc: ExternalBatchAlreadyCompletedError) -> JSONResponse:
+        msg = (
+            f"Batch prediction already completed for dataset_id '{exc.dataset_id}'. "
+            "Use force=true to archive the prior run and score again."
+        )
+        if exc.completed_at:
+            msg = f"{msg} (completed at {exc.completed_at})"
+        return error_response(request, 409, "external_batch_already_completed", msg)
+
+    @app.exception_handler(ExternalBatchNotFoundError)
+    async def _external_batch_not_found(request: Request, exc: ExternalBatchNotFoundError) -> JSONResponse:
+        return error_response(
+            request,
+            404,
+            "external_batch_not_found",
+            f"No completed external batch prediction found for dataset_id '{exc.dataset_id}'.",
+        )
+
+    @app.exception_handler(ExternalEvaluationError)
+    async def _external_evaluation_invalid(request: Request, exc: ExternalEvaluationError) -> JSONResponse:
+        return error_response(
+            request,
+            422,
+            "external_evaluation_invalid",
+            exc.message,
+            exc.details or None,
+        )
+
+    @app.exception_handler(ExternalEvaluationExistsError)
+    async def _external_evaluation_exists(request: Request, exc: ExternalEvaluationExistsError) -> JSONResponse:
+        return error_response(
+            request,
+            409,
+            "external_evaluation_exists",
+            f"An evaluation already exists for dataset_id '{exc.dataset_id}'. Use force=true to archive it.",
+        )
+
+    @app.exception_handler(ExternalEvaluationInProgressError)
+    async def _external_evaluation_in_progress(
+        request: Request, exc: ExternalEvaluationInProgressError
+    ) -> JSONResponse:
+        return error_response(
+            request,
+            409,
+            "external_evaluation_in_progress",
+            f"An evaluation is already running for dataset_id '{exc.dataset_id}'.",
+        )
+
+    @app.exception_handler(ExternalEvaluationNotFoundError)
+    async def _external_evaluation_not_found(request: Request, exc: ExternalEvaluationNotFoundError) -> JSONResponse:
+        return error_response(
+            request,
+            404,
+            "external_evaluation_not_found",
+            f"No ground-truth evaluation found for dataset_id '{exc.dataset_id}'.",
         )
 
     @app.exception_handler(StarletteHTTPException)

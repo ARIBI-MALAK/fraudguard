@@ -7,6 +7,12 @@ test fixture - it is not real data and is never presented as such.
 
 from __future__ import annotations
 
+import os
+
+# Prevent API TestClient lifespan from wiping the real imports directory during the suite.
+# Dedicated cleanup tests pass Settings(dataset_imports_clean_on_startup=True) explicitly.
+os.environ["DATASET_IMPORTS_CLEAN_ON_STARTUP"] = "false"
+
 import numpy as np
 import pandas as pd
 import pytest

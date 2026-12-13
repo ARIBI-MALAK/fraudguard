@@ -349,3 +349,80 @@ def label_distribution_bar(
     fig.update_xaxes(title_text="Valeur observée")
     fig.update_yaxes(title_text="Occurrences")
     return fig
+
+
+def prediction_donut(fraud: int, non_fraud: int) -> go.Figure:
+    fig = go.Figure(
+        data=[
+            go.Pie(
+                labels=["NON_FRAUD (modèle)", "FRAUD (modèle)"],
+                values=[int(non_fraud or 0), int(fraud or 0)],
+                hole=0.72,
+                marker=dict(colors=[TEAL, RED], line=dict(color="#fff", width=3)),
+                textinfo="label+percent",
+                textfont=dict(size=11),
+                hovertemplate="%{label}<br>%{value} (%{percent})<extra></extra>",
+                sort=False,
+            )
+        ]
+    )
+    total = int(fraud or 0) + int(non_fraud or 0)
+    colors = _palette()
+    fig = _base(fig, "Prédictions du modèle (pas des fraudes confirmées)", height=300)
+    fig.update_layout(
+        annotations=[
+            dict(
+                text=(
+                    f"<b>{total}</b><br>"
+                    f"<span style='font-size:11px;color:{colors['slate']}'>scorées</span>"
+                ),
+                x=0.5,
+                y=0.5,
+                showarrow=False,
+                font=dict(size=18, color=colors["navy"], family="DM Sans"),
+            )
+        ],
+        showlegend=False,
+        margin=dict(l=20, r=20, t=52, b=20),
+    )
+    return fig
+
+
+def score_histogram_bars(bins: list[dict[str, Any]]) -> go.Figure:
+    labels = [str(b.get("bucket")) for b in bins]
+    counts = [int(b.get("count") or 0) for b in bins]
+    fig = go.Figure(
+        data=[
+            go.Bar(
+                x=labels,
+                y=counts,
+                marker=dict(color=TEAL, line=dict(width=0), cornerradius=4),
+                hovertemplate="Score %{x}<br>%{y} transactions scorées<extra></extra>",
+            )
+        ]
+    )
+    fig = _base(fig, "Histogramme des risk scores (lignes scorées)", height=300)
+    fig.update_layout(showlegend=False)
+    fig.update_xaxes(title_text="Tranche de score")
+    fig.update_yaxes(title_text="Transactions")
+    return fig
+
+
+def amount_by_risk_bars(rows: list[dict[str, Any]]) -> go.Figure:
+    labels = [LEVEL_LABELS.get(r.get("risk_level"), r.get("risk_level")) for r in rows]
+    values = [float(r.get("amount_sum") or 0) for r in rows]
+    colors = [LEVEL_COLORS.get(r.get("risk_level"), TEAL) for r in rows]
+    fig = go.Figure(
+        data=[
+            go.Bar(
+                x=labels,
+                y=values,
+                marker=dict(color=colors, cornerradius=5),
+                hovertemplate="%{x} : %{y:.2f}<extra></extra>",
+            )
+        ]
+    )
+    fig = _base(fig, "Montant total par niveau de risque (prédictions)", height=300)
+    fig.update_layout(showlegend=False)
+    fig.update_yaxes(title_text="Montant")
+    return fig

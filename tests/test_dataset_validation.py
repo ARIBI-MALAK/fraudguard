@@ -44,6 +44,7 @@ def _settings(tmp_path: Path) -> Settings:
         api_base_url=base.api_base_url,
         dataset_imports_dir=tmp_path / "imports",
         dataset_max_upload_bytes=5_000_000,
+        dataset_imports_clean_on_startup=False,
     )
 
 

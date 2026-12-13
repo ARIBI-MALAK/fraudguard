@@ -260,3 +260,20 @@ Indexes: unique `transaction_id`, `created_at`, `result.risk_level`, `result.pre
 `review.status+created_at`, `review.updated_at`.
 
 Writes: insert (predict) and atomic `find_one_and_update` (review). No deletes, no silent overwrites of history.
+
+---
+
+## External business fraud engine (D5.4)
+
+Separate detection path for kartik2112-style **raw business transactions** — not the ULB PCA schema.
+
+* `GET /external-fraud/health` — external engine status only (independent from `GET /health`).
+* `POST /external-fraud/predict` — scores one transaction; **nothing is written to MongoDB**.
+
+Full contract, examples and HTTP codes: [EXTERNAL_FRAUD_API.md](EXTERNAL_FRAUD_API.md).
+
+Batch scoring on **imported** CSVs (Dataset Analyzer): [EXTERNAL_BATCH_PREDICTION.md](EXTERNAL_BATCH_PREDICTION.md).
+
+Analytics of completed batches (no re-scoring): [EXTERNAL_RESULTS_ANALYTICS.md](EXTERNAL_RESULTS_ANALYTICS.md).
+
+Ground-truth evaluation of stored predictions: [EXTERNAL_MODEL_EVALUATION.md](EXTERNAL_MODEL_EVALUATION.md).
