@@ -19,7 +19,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 
 from api.errors import register_error_handlers
-from api.routes import health, predict, reviews, stats, transactions
+from api.routes import datasets, health, predict, reviews, stats, transactions
 from api.schemas import MODEL_FEATURES
 from database.mongo import MongoTransactionRepository, TransactionRepository
 from src.config import Settings, get_settings
@@ -99,6 +99,7 @@ def create_app(
     app.include_router(transactions.router)
     app.include_router(reviews.router)
     app.include_router(stats.router)
+    app.include_router(datasets.router)
     return app
 
 

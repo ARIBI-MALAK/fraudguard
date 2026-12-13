@@ -1,4 +1,4 @@
-"""Composants UI partagés FraudGuard (français métier, 3 pages)."""
+"""Composants UI partagés FraudGuard (français métier)."""
 
 from __future__ import annotations
 
@@ -35,27 +35,68 @@ ENGINE_LEAK_TOKENS = (
 )
 
 
+def _streamlit_is_dark() -> bool:
+    try:
+        return str(getattr(st.context.theme, "type", "")).lower() == "dark"
+    except Exception:
+        return False
+
+
+def _theme_css_override() -> str:
+    """Force les variables selon le thème Streamlit actif (Light/Dark)."""
+    if _streamlit_is_dark():
+        return """
+:root, html, body, .stApp {
+  --navy: #e8eef6 !important;
+  --navy-soft: #1a2b40 !important;
+  --surface: #0b1220 !important;
+  --card: #152033 !important;
+  --border: #2a3b52 !important;
+  --text: #e8eef6 !important;
+  --muted: #9fb3c7 !important;
+  --shadow: 0 10px 24px rgba(0, 0, 0, 0.35) !important;
+  --panel: #152033 !important;
+  --banner-error-bg: #3f1d1d !important;
+  --banner-error-fg: #fecaca !important;
+  --banner-ok-bg: #134e4a !important;
+  --banner-ok-fg: #99f6e4 !important;
+  --banner-warn-bg: #422006 !important;
+  --banner-warn-fg: #fdba74 !important;
+  --empty-bg: rgba(21, 32, 51, 0.9) !important;
+}
+"""
+    return """
+:root, html, body, .stApp {
+  --navy: #0a1c2e !important;
+  --navy-soft: #123049 !important;
+  --surface: #f2f5f9 !important;
+  --card: #ffffff !important;
+  --border: #d7e0ea !important;
+  --text: #10233a !important;
+  --muted: #5b6b7c !important;
+  --shadow: 0 10px 24px rgba(10, 28, 46, 0.06) !important;
+  --panel: #ffffff !important;
+  --banner-error-bg: #fef2f2 !important;
+  --banner-error-fg: #7f1d1d !important;
+  --banner-ok-bg: #f0fdfa !important;
+  --banner-ok-fg: #115e59 !important;
+  --banner-warn-bg: #fffbeb !important;
+  --banner-warn-fg: #92400e !important;
+  --empty-bg: rgba(255, 255, 255, 0.8) !important;
+}
+"""
+
+
 def inject_styles() -> None:
-    if STYLES.exists():
-        st.markdown(f"<style>{STYLES.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
+    if not STYLES.exists():
+        return
+    css = STYLES.read_text(encoding="utf-8") + "\n" + _theme_css_override()
+    st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
 
 
 def page_setup(title: str, subtitle: str | None = None) -> None:
-    """En-tête de page + sidebar (set_page_config est géré par Home.py)."""
+    """Styles de page (branding sidebar géré par Home.py)."""
     inject_styles()
-    with st.sidebar:
-        st.markdown('<div class="brand-mark">FraudGuard</div>', unsafe_allow_html=True)
-        st.markdown(
-            '<div class="brand-sub">Surveillance financière<br/>Validation humaine des alertes</div>',
-            unsafe_allow_html=True,
-        )
-        st.caption(f"API : `{get_client().base_url.rstrip('/')}`")
-        if st.button("Actualiser", use_container_width=True, type="primary", key=f"refresh_{title}"):
-            st.cache_data.clear()
-            st.rerun()
-    st.markdown(f'<div class="hero-title">{title}</div>', unsafe_allow_html=True)
-    if subtitle:
-        st.markdown(f'<div class="hero-sub">{subtitle}</div>', unsafe_allow_html=True)
 
 
 def risk_badge(level: str) -> str:
@@ -92,13 +133,19 @@ def show_api_error(exc: ApiError) -> None:
     status = f" HTTP {exc.status_code}" if exc.status_code else ""
     hint = ""
     if exc.is_conflict:
-        hint = "<br/>Conflit de version : actualisez la transaction puis réessayez."
+        if exc.code == "duplicate_dataset":
+            hint = "<br/>Ce CSV a déjà été importé (empreinte SHA-256 identique)."
+        else:
+            hint = "<br/>Conflit de version : actualisez la transaction puis réessayez."
     elif exc.is_not_found:
-        hint = "<br/>Transaction introuvable."
+        if exc.code and "dataset" in str(exc.code):
+            hint = "<br/>Dataset ou rapport introuvable. Générez le profilage / la validation si besoin."
+        else:
+            hint = "<br/>Transaction introuvable."
     elif exc.is_validation:
-        hint = "<br/>Données invalides (commentaire, statut ou version)."
+        hint = "<br/>Données invalides (fichier, commentaire, statut ou version)."
     elif exc.is_unavailable:
-        hint = "<br/>Vérifiez que l'API et MongoDB sont démarrés."
+        hint = "<br/>Vérifiez que l'API (et MongoDB pour les pages opérationnelles) sont démarrés."
     st.markdown(
         f'<div class="error-banner"><strong>Erreur API{status}{code}</strong><br/>{exc.message}{details}{hint}</div>',
         unsafe_allow_html=True,

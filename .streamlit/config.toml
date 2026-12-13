@@ -1,0 +1,3 @@
+# Streamlit client upload ceiling (MiB). Keep >= DATASET_MAX_UPLOAD_BYTES (API is the source of truth).
+[server]
+maxUploadSize = 200

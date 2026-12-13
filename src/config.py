@@ -46,6 +46,9 @@ class Settings:
     mongodb_timeout_ms: int
     # --- Dashboard / clients (Phase 6) ---
     api_base_url: str
+    # --- Dataset imports (Phase D1) — isolated from Mongo ops / ULB raw CSV ---
+    dataset_imports_dir: Path
+    dataset_max_upload_bytes: int
 
 
 def get_settings() -> Settings:
@@ -54,10 +57,11 @@ def get_settings() -> Settings:
     # maintenance mode in MLflow 3.x). Artifacts live in mlruns/artifacts/.
     mlruns_dir = resolve_path(os.getenv("MLRUNS_DIR", "mlruns"))
     default_uri = "sqlite:///" + (mlruns_dir / "mlflow.db").as_posix()
+    processed = PROJECT_ROOT / "data" / "processed"
     return Settings(
         dataset_path=resolve_path(os.getenv("DATASET_PATH", "data/raw/creditcard.csv")),
         raw_data_dir=PROJECT_ROOT / "data" / "raw",
-        processed_data_dir=PROJECT_ROOT / "data" / "processed",
+        processed_data_dir=processed,
         synthetic_data_dir=PROJECT_ROOT / "data" / "synthetic",
         model_dir=resolve_path(os.getenv("MODEL_DIR", "models")),
         reports_dir=PROJECT_ROOT / "reports",
@@ -71,4 +75,7 @@ def get_settings() -> Settings:
         mongodb_collection=os.getenv("MONGODB_COLLECTION", "transactions"),
         mongodb_timeout_ms=int(os.getenv("MONGODB_TIMEOUT_MS", "3000")),
         api_base_url=os.getenv("API_BASE_URL", "http://127.0.0.1:8000").rstrip("/"),
+        dataset_imports_dir=resolve_path(os.getenv("DATASET_IMPORTS_DIR", "data/processed/imports")),
+        # Default 200 MiB — large enough for the ULB creditcard.csv (~150 MiB); still configurable.
+        dataset_max_upload_bytes=int(os.getenv("DATASET_MAX_UPLOAD_BYTES", str(200 * 1024 * 1024))),
     )

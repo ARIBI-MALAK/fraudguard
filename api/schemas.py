@@ -270,5 +270,72 @@ class HistoricalStatsOut(BaseModel):
     )
 
 
+class DatasetMetadataOut(BaseModel):
+    dataset_id: str
+    filename: str
+    sha256: str
+    file_size: int
+    row_count: int
+    column_count: int
+    imported_at: str
+    status: Literal["imported"] = "imported"
+    source: Literal["imported_dataset"] = "imported_dataset"
+    stored_as: str = "original.csv"
+
+
+class DatasetListOut(BaseModel):
+    items: list[DatasetMetadataOut]
+    total: int
+    source: Literal["imported_dataset"] = "imported_dataset"
+
+
+class DatasetLimitsOut(BaseModel):
+    max_upload_bytes: int
+    max_upload_mib: float
+    chunk_size_bytes: int
+    encoding: list[str]
+    note: str
+    source: Literal["imported_dataset"] = "imported_dataset"
+
+
+class DatasetProfileOut(BaseModel):
+    """Profiling report for an imported CSV (Phase D2). Independent of ULB / Human Review."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    dataset_id: str
+    generated_at_utc: str
+    profile_version: int
+    source: dict[str, Any]
+    structure: dict[str, Any]
+    quality: dict[str, Any]
+    descriptive_stats: dict[str, Any]
+    label_candidates: list[dict[str, Any]]
+    business_observations: list[dict[str, Any]]
+    disclaimer: str
+
+
+class DatasetValidationOut(BaseModel):
+    """Validation / compatibility report for an imported CSV (Phase D3)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    dataset_id: str
+    analysed_at_utc: str
+    validation_version: int
+    source: dict[str, Any]
+    business: dict[str, Any]
+    business_status: str
+    quality: dict[str, Any]
+    quality_status: str
+    labels: dict[str, Any]
+    labels_status: str
+    compatibility: dict[str, Any]
+    compatibility_status: str
+    recommendations: list[dict[str, Any]]
+    supplemental_checks: dict[str, Any] = Field(default_factory=dict)
+    disclaimer: str
+
+
 # Re-export for older imports / docs helpers
 MIN_COMMENT_LEN = MIN_COMMENT_LENGTH

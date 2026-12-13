@@ -19,6 +19,14 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from database.mongo import DuplicateTransactionError, RepositoryUnavailableError, TransactionNotFoundError
 from database.review import InvalidReviewTransitionError, ReviewConflictError
+from src.data.imports import (
+    DatasetDuplicateError,
+    DatasetImportError,
+    DatasetImportNotFoundError,
+    DatasetStorageError,
+)
+from src.data.profiling import DatasetProfileError, DatasetProfileNotFoundError
+from src.data.validation import DatasetValidationError, DatasetValidationNotFoundError
 from src.prediction.predictor import InvalidTransactionError
 
 logger = logging.getLogger("fraud_api")
@@ -107,6 +115,83 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(ModelUnavailableError)
     async def _model_down(request: Request, exc: ModelUnavailableError) -> JSONResponse:
         return error_response(request, 503, "detection_engine_unavailable", "The detection engine is not available.")
+
+    @app.exception_handler(DatasetImportError)
+    async def _dataset_import(request: Request, exc: DatasetImportError) -> JSONResponse:
+        return error_response(
+            request,
+            422,
+            "validation_error",
+            exc.message,
+            [{"field": exc.field, "message": exc.message, "type": "value_error"}],
+        )
+
+    @app.exception_handler(DatasetDuplicateError)
+    async def _dataset_duplicate(request: Request, exc: DatasetDuplicateError) -> JSONResponse:
+        return error_response(
+            request,
+            409,
+            "duplicate_dataset",
+            exc.message,
+            [
+                {
+                    "field": "sha256",
+                    "message": f"Existing dataset_id={exc.dataset_id}",
+                    "type": "value_error",
+                }
+            ],
+        )
+
+    @app.exception_handler(DatasetImportNotFoundError)
+    async def _dataset_not_found(request: Request, exc: DatasetImportNotFoundError) -> JSONResponse:
+        return error_response(
+            request,
+            404,
+            "dataset_not_found",
+            f"dataset_id '{exc.dataset_id}' was not found.",
+        )
+
+    @app.exception_handler(DatasetStorageError)
+    async def _dataset_storage(request: Request, exc: DatasetStorageError) -> JSONResponse:
+        return error_response(request, 503, "dataset_storage_unavailable", str(exc) or "Dataset storage is unavailable.")
+
+    @app.exception_handler(DatasetProfileError)
+    async def _dataset_profile(request: Request, exc: DatasetProfileError) -> JSONResponse:
+        return error_response(
+            request,
+            422,
+            "validation_error",
+            exc.message,
+            [{"field": exc.field, "message": exc.message, "type": "value_error"}],
+        )
+
+    @app.exception_handler(DatasetProfileNotFoundError)
+    async def _dataset_profile_not_found(request: Request, exc: DatasetProfileNotFoundError) -> JSONResponse:
+        return error_response(
+            request,
+            404,
+            "dataset_profile_not_found",
+            f"No profile report found for dataset_id '{exc.dataset_id}'. Run POST /datasets/{{id}}/profile first.",
+        )
+
+    @app.exception_handler(DatasetValidationError)
+    async def _dataset_validation(request: Request, exc: DatasetValidationError) -> JSONResponse:
+        return error_response(
+            request,
+            422,
+            "validation_error",
+            exc.message,
+            [{"field": exc.field, "message": exc.message, "type": "value_error"}],
+        )
+
+    @app.exception_handler(DatasetValidationNotFoundError)
+    async def _dataset_validation_not_found(request: Request, exc: DatasetValidationNotFoundError) -> JSONResponse:
+        return error_response(
+            request,
+            404,
+            "dataset_validation_not_found",
+            f"No validation report found for dataset_id '{exc.dataset_id}'. Run POST /datasets/{{id}}/validate first.",
+        )
 
     @app.exception_handler(StarletteHTTPException)
     async def _http(request: Request, exc: StarletteHTTPException) -> JSONResponse:

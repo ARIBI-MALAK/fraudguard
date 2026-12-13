@@ -22,8 +22,7 @@ from app.components.ui import (
 def render_review() -> None:
     week_from = week_start_utc().isoformat()
 
-    with st.sidebar:
-        reviewer_id = st.text_input("Réviseur", value="demo-analyst", key="reviewer_id")
+    reviewer_id = st.text_input("Réviseur", value="demo-analyst", key="reviewer_id")
     if not (reviewer_id or "").strip():
         st.error("Identifiant du réviseur requis.")
         st.stop()

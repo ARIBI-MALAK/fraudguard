@@ -177,18 +177,22 @@ def test_client_pagination_and_filters(api_server):
     assert "items" in pending and "total" in pending
 
 
-def test_dashboard_three_page_structure():
-    """Navigation C.2 : exactement Dashboard, Review, Historique."""
+def test_dashboard_four_page_structure():
+    """Navigation : Dashboard, Review, Historique, Dataset Analyzer."""
     home = pathlib.Path("app/Home.py").read_text(encoding="utf-8")
     assert 'title="Dashboard"' in home
     assert 'title="Review"' in home
     assert 'title="Historique"' in home
+    assert 'title="Dataset Analyzer"' in home
     assert "st.navigation" in home
+    assert "render_dataset_analyzer" in home
 
-    page_py = [p for p in pathlib.Path("app/pages").glob("*.py") if p.name != "__init__.py"]
-    assert page_py == [], f"Anciennes pages Streamlit encore présentes: {page_py}"
+    pages_dir = pathlib.Path("app/pages")
+    if pages_dir.exists():
+        page_py = [p for p in pages_dir.glob("*.py") if p.name != "__init__.py"]
+        assert page_py == [], f"Anciennes pages Streamlit encore présentes: {page_py}"
 
-    for name in ("dashboard.py", "review.py", "historique.py"):
+    for name in ("dashboard.py", "review.py", "historique.py", "dataset_analyzer.py"):
         assert (pathlib.Path("app/views") / name).exists()
 
     # Pas de formulaire / page de test de transaction
@@ -224,5 +228,12 @@ def test_dashboard_ui_has_no_engine_leak_strings():
 def test_dashboard_views_import():
     import importlib
 
-    for mod in ("app.views.dashboard", "app.views.review", "app.views.historique", "app.components.ui", "app.components.charts"):
+    for mod in (
+        "app.views.dashboard",
+        "app.views.review",
+        "app.views.historique",
+        "app.views.dataset_analyzer",
+        "app.components.ui",
+        "app.components.charts",
+    ):
         importlib.import_module(mod)

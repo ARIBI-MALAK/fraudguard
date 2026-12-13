@@ -55,8 +55,9 @@ class ApiClient:
         return urljoin(self.base_url, path.lstrip("/"))
 
     def _request(self, method: str, path: str, **kwargs) -> Any:
+        timeout = kwargs.pop("timeout", self.timeout)
         try:
-            response = self.session.request(method, self._url(path), timeout=self.timeout, **kwargs)
+            response = self.session.request(method, self._url(path), timeout=timeout, **kwargs)
         except requests.Timeout as exc:
             raise ApiError("Délai d'attente dépassé : l'API ne répond pas.", code="timeout") from exc
         except requests.ConnectionError as exc:
@@ -129,6 +130,49 @@ class ApiClient:
 
     def stats_historical(self) -> dict[str, Any]:
         return self._request("GET", "/stats/historical")
+
+    # --- datasets importés (Analyzer) -------------------------------------------------------
+
+    def list_datasets(self) -> dict[str, Any]:
+        return self._request("GET", "/datasets")
+
+    def get_dataset_limits(self) -> dict[str, Any]:
+        return self._request("GET", "/datasets/limits")
+
+    def get_dataset(self, dataset_id: str) -> dict[str, Any]:
+        return self._request("GET", f"/datasets/{dataset_id}")
+
+    def upload_dataset(
+        self,
+        filename: str,
+        content: bytes,
+        content_type: str = "text/csv",
+    ) -> dict[str, Any]:
+        files = {"file": (filename, content, content_type or "text/csv")}
+        # Large CSVs (e.g. ULB ~150 MiB) need a longer timeout than interactive calls.
+        return self._request("POST", "/datasets/upload", files=files, timeout=max(self.timeout, 300.0))
+
+    def get_dataset_profile(self, dataset_id: str) -> dict[str, Any]:
+        return self._request("GET", f"/datasets/{dataset_id}/profile")
+
+    def create_dataset_profile(self, dataset_id: str, *, force: bool = True) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            f"/datasets/{dataset_id}/profile",
+            params={"force": str(force).lower()},
+            timeout=max(self.timeout, 120.0),
+        )
+
+    def get_dataset_validation(self, dataset_id: str) -> dict[str, Any]:
+        return self._request("GET", f"/datasets/{dataset_id}/validation")
+
+    def create_dataset_validation(self, dataset_id: str, *, force: bool = True) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            f"/datasets/{dataset_id}/validate",
+            params={"force": str(force).lower()},
+            timeout=max(self.timeout, 120.0),
+        )
 
 
 def _clean(params: dict[str, Any] | None) -> dict[str, Any] | None:

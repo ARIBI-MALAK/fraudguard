@@ -6,15 +6,39 @@ from typing import Any
 
 import plotly.graph_objects as go
 
-NAVY = "#0a1c2e"
 TEAL = "#0f766e"
 GREEN = "#16a34a"
 AMBER = "#ea580c"
 RED = "#dc2626"
-SLATE = "#64748b"
 BLUE = "#0369a1"
-GRID = "#e8eef4"
-MUTED = "#94a3b8"
+
+
+def _is_dark() -> bool:
+    """Suit uniquement le thème Streamlit (Light/Dark), pas le thème OS."""
+    try:
+        from app.components.ui import _streamlit_is_dark
+
+        return _streamlit_is_dark()
+    except Exception:
+        return False
+
+
+def _palette() -> dict[str, str]:
+    if _is_dark():
+        return {
+            "navy": "#e8eef6",
+            "slate": "#9fb3c7",
+            "grid": "#2a3b52",
+            "muted": "#94a3b8",
+            "plot": "rgba(21, 32, 51, 0.35)",
+        }
+    return {
+        "navy": "#0a1c2e",
+        "slate": "#64748b",
+        "grid": "#e8eef4",
+        "muted": "#94a3b8",
+        "plot": "#ffffff",
+    }
 
 LEVEL_ORDER = ["LOW", "MEDIUM", "HIGH", "CRITICAL"]
 LEVEL_LABELS = {"LOW": "Faible", "MEDIUM": "Moyen", "HIGH": "Élevé", "CRITICAL": "Critique"}
@@ -22,16 +46,17 @@ LEVEL_COLORS = {"LOW": GREEN, "MEDIUM": AMBER, "HIGH": "#ea580c", "CRITICAL": RE
 
 
 def _base(fig: go.Figure, title: str, height: int = 320) -> go.Figure:
+    colors = _palette()
     fig.update_layout(
         title=dict(
             text=title,
-            font=dict(family="DM Sans", size=15, color=NAVY, weight=600),
+            font=dict(family="DM Sans", size=15, color=colors["navy"]),
             x=0,
             xanchor="left",
         ),
         paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="#ffffff",
-        font=dict(family="IBM Plex Sans", color=NAVY, size=12),
+        plot_bgcolor=colors["plot"],
+        font=dict(family="IBM Plex Sans", color=colors["navy"], size=12),
         margin=dict(l=48, r=24, t=52, b=40),
         height=height,
         legend=dict(
@@ -40,17 +65,28 @@ def _base(fig: go.Figure, title: str, height: int = 320) -> go.Figure:
             y=1.02,
             x=0,
             bgcolor="rgba(0,0,0,0)",
-            font=dict(size=11),
+            font=dict(size=11, color=colors["slate"]),
         ),
         hovermode="x unified",
     )
-    fig.update_xaxes(showgrid=False, zeroline=False, linecolor=GRID, tickfont=dict(size=11, color=SLATE))
-    fig.update_yaxes(showgrid=True, gridcolor=GRID, zeroline=False, tickfont=dict(size=11, color=SLATE))
+    fig.update_xaxes(
+        showgrid=False,
+        zeroline=False,
+        linecolor=colors["grid"],
+        tickfont=dict(size=11, color=colors["slate"]),
+    )
+    fig.update_yaxes(
+        showgrid=True,
+        gridcolor=colors["grid"],
+        zeroline=False,
+        tickfont=dict(size=11, color=colors["slate"]),
+    )
     return fig
 
 
 def activity_area_chart(points: list[dict[str, Any]]) -> go.Figure:
     """Évolution du volume — aire empilée professionnelle."""
+    colors = _palette()
     x = [p.get("bucket_start") for p in points]
     total = [int(p.get("total") or 0) for p in points]
     suspicious = [int(p.get("suspicious") or 0) for p in points]
@@ -86,8 +122,8 @@ def activity_area_chart(points: list[dict[str, Any]]) -> go.Figure:
             y=total,
             name="Volume total",
             mode="lines+markers",
-            line=dict(color=NAVY, width=2.4),
-            marker=dict(size=6, color=NAVY),
+            line=dict(color=colors["navy"], width=2.4),
+            marker=dict(size=6, color=colors["navy"]),
             hovertemplate="%{y} transactions<extra></extra>",
         )
     )
@@ -136,15 +172,19 @@ def analysis_donut(normal: int, suspicious: int) -> go.Figure:
         ]
     )
     total = int(normal or 0) + int(suspicious or 0)
+    colors = _palette()
     fig = _base(fig, "Verdict de l'analyse automatique", height=300)
     fig.update_layout(
         annotations=[
             dict(
-                text=f"<b>{total}</b><br><span style='font-size:11px;color:#64748b'>analysées</span>",
+                text=(
+                    f"<b>{total}</b><br>"
+                    f"<span style='font-size:11px;color:{colors['slate']}'>analysées</span>"
+                ),
                 x=0.5,
                 y=0.5,
                 showarrow=False,
-                font=dict(size=18, color=NAVY, family="DM Sans"),
+                font=dict(size=18, color=colors["navy"], family="DM Sans"),
             )
         ],
         showlegend=False,
@@ -158,7 +198,7 @@ def decisions_stacked(counts: dict[str, int]) -> go.Figure:
         ("PENDING_REVIEW", "En attente", AMBER),
         ("CONFIRMED_FRAUD", "Fraude confirmée", RED),
         ("FALSE_POSITIVE", "Faux positif", GREEN),
-        ("NOT_REQUIRED", "Sans revue", MUTED),
+        ("NOT_REQUIRED", "Sans revue", "#94a3b8"),
     ]
     fig = go.Figure()
     for key, label, color in order:
@@ -196,14 +236,15 @@ def score_distribution(bins: list[dict[str, Any]]) -> go.Figure:
             )
         ]
     )
+    colors = _palette()
     fig.add_vline(
         x=50,
         line_width=2,
         line_dash="dash",
-        line_color=NAVY,
+        line_color=colors["navy"],
         annotation_text="Seuil d'alerte",
         annotation_position="top",
-        annotation_font=dict(size=11, color=NAVY),
+        annotation_font=dict(size=11, color=colors["navy"]),
     )
     fig = _base(fig, "Distribution des scores de risque (0–100)", height=320)
     fig.update_layout(showlegend=False)
@@ -242,3 +283,69 @@ def histogram_chart(bins: list[dict[str, Any]]) -> go.Figure:
 
 def review_status_bar(counts: dict[str, int]) -> go.Figure:
     return decisions_stacked(counts)
+
+
+def missing_values_bar(missing_by_column: dict[str, int], title: str = "Valeurs manquantes par colonne") -> go.Figure:
+    """Barres horizontales pour le rapport de qualité dataset (Analyzer)."""
+    items = sorted(
+        ((str(k), int(v)) for k, v in (missing_by_column or {}).items() if int(v) > 0),
+        key=lambda x: x[1],
+        reverse=True,
+    )[:30]
+    colors = _palette()
+    if not items:
+        fig = go.Figure()
+        fig.add_annotation(text="Aucune valeur manquante", showarrow=False, font=dict(color=colors["slate"]))
+        return _base(fig, title, height=220)
+    labels = [k for k, _ in items][::-1]
+    values = [v for _, v in items][::-1]
+    fig = go.Figure(
+        data=[
+            go.Bar(
+                x=values,
+                y=labels,
+                orientation="h",
+                marker=dict(color=AMBER),
+                hovertemplate="%{y} : %{x}<extra></extra>",
+            )
+        ]
+    )
+    fig = _base(fig, title, height=max(240, 28 * len(labels) + 80))
+    fig.update_layout(showlegend=False)
+    fig.update_xaxes(title_text="Occurrences")
+    fig.update_yaxes(title_text="")
+    return fig
+
+
+def label_distribution_bar(
+    value_counts: dict[str, int],
+    title: str = "Distribution des valeurs (telles qu'observées)",
+) -> go.Figure:
+    """Distribution d'un label candidat — sans interprétation fraud/normal."""
+    items = sorted(
+        ((str(k), int(v)) for k, v in (value_counts or {}).items()),
+        key=lambda x: x[1],
+        reverse=True,
+    )[:20]
+    colors = _palette()
+    if not items:
+        fig = go.Figure()
+        fig.add_annotation(text="Aucune valeur", showarrow=False, font=dict(color=colors["slate"]))
+        return _base(fig, title, height=220)
+    labels = [k for k, _ in items]
+    values = [v for _, v in items]
+    fig = go.Figure(
+        data=[
+            go.Bar(
+                x=labels,
+                y=values,
+                marker=dict(color=TEAL),
+                hovertemplate="%{x} : %{y}<extra></extra>",
+            )
+        ]
+    )
+    fig = _base(fig, title, height=300)
+    fig.update_layout(showlegend=False)
+    fig.update_xaxes(title_text="Valeur observée")
+    fig.update_yaxes(title_text="Occurrences")
+    return fig
