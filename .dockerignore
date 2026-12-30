@@ -11,6 +11,7 @@ models
 mlruns
 reports
 notebooks
-docs
+docs/*
+!docs/index.html
 tests
 *.zip

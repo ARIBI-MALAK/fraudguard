@@ -1,4 +1,4 @@
-"""Dataset Analyzer — workflow métier en 3 étapes (D6).
+"""Page « Analyser un fichier » (Dataset Analyzer) — 3 étapes.
 
 1. Import → 2. Détection (batch External manuel) → 3. Validation humaine (fichier dataset).
 
@@ -8,43 +8,50 @@ Sans MongoDB, sans pages ULB Dashboard/Review/Historique, sans onglets technique
 from __future__ import annotations
 
 import hashlib
+import html
 from typing import Any
 
 import pandas as pd
 import streamlit as st
 
 from app.client.api_client import ApiClient, ApiError, get_client
-from app.components.charts import prediction_donut, risk_levels_horizontal, score_histogram_bars
+from app.components.charts import prediction_split, risk_levels_horizontal, score_histogram_bars
 from app.components.ui import (
     empty_state,
     fmt_int,
+    fmt_money,
     kpi_row,
+    page_head,
+    section,
     show_api_error,
     success_banner,
     warn_banner,
 )
 
 EXT_COMPAT_LABELS = {
-    "COMPATIBLE": ("Compatible", "badge-compat"),
-    "COMPATIBLE_WITH_INVALID_ROWS": ("Compatible (lignes invalides)", "badge-partial"),
-    "INCOMPATIBLE": ("Incompatible", "badge-incompat"),
-    "EMPTY": ("Vide", "badge-incompat"),
+    "COMPATIBLE": ("Fichier accepté", "cool"),
+    "COMPATIBLE_WITH_INVALID_ROWS": ("Fichier accepté, lignes ignorées", "hot"),
+    "INCOMPATIBLE": ("Fichier refusé", "hot"),
+    "EMPTY": ("Vide", "hot"),
 }
 EXT_BATCH_LABELS = {
-    "not_started": ("Non lancé", "badge-notreq"),
-    "running": ("En cours", "badge-warn-status"),
-    "completed": ("Terminé", "badge-compat"),
-    "failed": ("Échoué", "badge-block"),
+    "not_started": ("Pas encore analysé", ""),
+    "running": ("En cours", "hot"),
+    "completed": ("Analyse terminée", "cool"),
+    "failed": ("Échoué", "hot"),
 }
 REVIEW_STATUS_FR = {
     "PENDING_REVIEW": "En attente",
     "CONFIRMED_FRAUD": "Fraude confirmée",
-    "FALSE_POSITIVE": "Faux positif",
+    "FALSE_POSITIVE": "Fausse alerte",
 }
+PREDICTION_FR = {"FRAUD": "Fraude probable", "NON_FRAUD": "Rien de suspect"}
+LEVEL_FR = {"LOW": "Faible", "MEDIUM": "Moyen", "HIGH": "Élevé", "CRITICAL": "Critique"}
+NOTE_COLUMN = st.column_config.ProgressColumn("Note de risque", min_value=0, max_value=100, format="%d", color="#c4b5ff")
 STEPS = (
-    (1, "Import"),
-    (2, "Détection"),
-    (3, "Validation humaine"),
+    (1, "Choisir un fichier"),
+    (2, "Lancer l'analyse"),
+    (3, "Vérifier les alertes"),
 )
 
 
@@ -52,8 +59,13 @@ def _badge(text: str, css: str) -> str:
     return f'<span class="badge {css}">{text}</span>'
 
 
+def _merchant(name: Any) -> str:
+    """Le jeu de données préfixe TOUS les commerçants par « fraud_ » : on le retire à l'affichage."""
+    return str(name or "—").removeprefix("fraud_")
+
+
 def _status_badge(status: str, mapping: dict[str, tuple[str, str]]) -> str:
-    label, css = mapping.get(str(status), (str(status or "—"), "badge-notreq"))
+    label, css = mapping.get(str(status), (str(status or "—"), ""))
     return _badge(label, css)
 
 
@@ -103,7 +115,7 @@ def _detection_status_fr(batch_status: str | None) -> str:
         return "En cours"
     if status == "failed":
         return "Échouée"
-    return "Non exécutée"
+    return "À faire"
 
 
 def _clear_dataset_query_param() -> None:
@@ -155,15 +167,15 @@ def _render_stepper(current: int, *, has_dataset: bool, detection_done: bool) ->
             clicked = st.button(
                 f"{num}. {label}",
                 key=f"analyzer_stepper_{num}",
-                use_container_width=True,
+                width="stretch",
                 type="primary" if num == current else "secondary",
                 disabled=not enabled,
                 help=None
                 if enabled
                 else (
-                    "Importez ou sélectionnez un dataset d'abord."
+                    "Choisissez d'abord un fichier."
                     if num == 2
-                    else "Terminez une détection avant la validation humaine."
+                    else "Lancez d'abord l'analyse."
                 ),
             )
             if clicked and num != current:
@@ -178,11 +190,11 @@ def _set_step(step: int) -> None:
 def _nav_buttons(*, back: int | None = None, next_step: int | None = None, next_label: str = "Continuer") -> None:
     left, right = st.columns(2)
     with left:
-        if back is not None and st.button("← Étape précédente", use_container_width=True):
+        if back is not None and st.button("Étape précédente", width="stretch"):
             _set_step(back)
             st.rerun()
     with right:
-        if next_step is not None and st.button(next_label, type="primary", use_container_width=True):
+        if next_step is not None and st.button(next_label, type="primary", width="stretch"):
             _set_step(next_step)
             st.rerun()
 
@@ -195,21 +207,17 @@ def _fetch_dataset_status(client: ApiClient, dataset_id: str) -> dict[str, Any]:
 
 
 def _render_import(client: ApiClient, datasets: list[dict[str, Any]], limits: dict[str, Any]) -> list[dict[str, Any]]:
-    st.markdown('<div class="section-title">1. Import du dataset</div>', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="analyzer-note">'
-        "Importez un CSV compatible avec le <strong>contrat External</strong> (13 champs métier). "
-        "La validation ULB (V1–V28) n'est pas utilisée ici. "
-        "Aucun scoring n'est lancé automatiquement après l'import."
-        "</div>",
-        unsafe_allow_html=True,
+    section(
+        "Choisir un fichier de paiements",
+        "Un fichier CSV avec 13 colonnes : date, commerçant, catégorie, montant, lieu, etc. "
+        "Rien n'est analysé avant votre accord à l'étape 2.",
     )
 
     max_bytes = limits.get("max_upload_bytes")
     max_mib = limits.get("max_upload_mib")
-    help_txt = "UTF-8 ou UTF-8-SIG."
+    help_txt = "Encodage UTF-8."
     if max_mib is not None:
-        help_txt = f"UTF-8 / UTF-8-SIG · limite API {max_mib:g} MiB."
+        help_txt = f"Encodage UTF-8, {max_mib:g} Mio au maximum."
 
     uploaded = st.file_uploader(
         "Fichier CSV",
@@ -222,12 +230,12 @@ def _render_import(client: ApiClient, datasets: list[dict[str, Any]], limits: di
     if uploaded is not None:
         content = uploaded.getvalue()
         st.markdown(
-            f"**Fichier :** `{uploaded.name}` · **Taille :** {_fmt_bytes(len(content))}"
+            f"Fichier choisi : **{uploaded.name}** ({_fmt_bytes(len(content))})"
         )
         if max_bytes is not None and len(content) > int(max_bytes):
             warn_banner(
                 f"Fichier trop volumineux ({_fmt_bytes(len(content))}). "
-                f"Limite : {max_mib:g} MiB."
+                f"Limite : {max_mib:g} Mio."
             )
         else:
             digest = hashlib.sha256(content).hexdigest()
@@ -235,12 +243,11 @@ def _render_import(client: ApiClient, datasets: list[dict[str, Any]], limits: di
             existing = next((d for d in datasets if d.get("sha256") == digest), None)
             if existing:
                 warn_banner(
-                    f"Déjà importé ({existing.get('filename')} — "
-                    f"{str(existing.get('dataset_id'))[:8]}…)."
+                    f"Ce fichier est déjà importé ({html.escape(str(existing.get('filename')))}). Il est ouvert ci-dessous."
                 )
                 _persist_active_dataset(str(existing.get("dataset_id")))
             elif st.session_state.get("analyzer_last_upload_key") != file_key:
-                if st.button("Importer et analyser", type="primary", use_container_width=True):
+                if st.button("Importer ce fichier", type="primary", width="stretch"):
                     with st.spinner("Import en cours…"):
                         try:
                             meta = client.upload_dataset(
@@ -250,7 +257,7 @@ def _render_import(client: ApiClient, datasets: list[dict[str, Any]], limits: di
                             )
                         except ApiError as exc:
                             if exc.is_conflict or exc.code == "duplicate_dataset":
-                                warn_banner("Dataset déjà présent (SHA-256 identique).")
+                                warn_banner("Ce fichier est déjà importé.")
                                 try:
                                     datasets = _load_datasets(client)
                                 except ApiError as reload_exc:
@@ -261,7 +268,7 @@ def _render_import(client: ApiClient, datasets: list[dict[str, Any]], limits: di
                     st.session_state["analyzer_last_upload_key"] = file_key
                     _persist_active_dataset(str(meta.get("dataset_id")))
                     success_banner(
-                        f"Import réussi : {meta.get('filename')} — "
+                        f"Fichier importé : {html.escape(str(meta.get('filename')))}, "
                         f"{fmt_int(meta.get('row_count'))} lignes, "
                         f"{fmt_int(meta.get('column_count'))} colonnes."
                     )
@@ -271,15 +278,10 @@ def _render_import(client: ApiClient, datasets: list[dict[str, Any]], limits: di
                         show_api_error(exc)
                         return datasets
 
-    st.markdown('<div class="section-title">Historique des datasets récents</div>', unsafe_allow_html=True)
-    st.caption(
-        "Liste issue de l'API (imports persistés). "
-        "Aucun dataset n'est actif tant que vous n'avez pas cliqué sur **Ouvrir**. "
-        "F5 réinitialise l'étape Import sans sélection automatique."
-    )
+    section("Fichiers déjà importés", "Cliquez sur « Ouvrir » pour reprendre un fichier.")
 
     if not datasets:
-        empty_state("Aucun dataset", "Importez un CSV pour démarrer.")
+        empty_state("Aucun fichier importé", "Choisissez un fichier CSV pour commencer.")
         return datasets
 
     history_rows: list[dict[str, Any]] = []
@@ -303,32 +305,25 @@ def _render_import(client: ApiClient, datasets: list[dict[str, Any]], limits: di
             }
         )
 
-    st.dataframe(
-        pd.DataFrame([{k: v for k, v in row.items() if k != "dataset_id"} for row in history_rows]),
-        use_container_width=True,
-        hide_index=True,
-    )
-
-    st.markdown("**Ouvrir un dataset de l'historique**")
     for row in history_rows:
         ds_id = row["dataset_id"]
         left, right = st.columns([5, 1])
         with left:
             st.markdown(
-                f"`{row['Nom']}` · {row['Importé le']} · {fmt_int(row['Lignes'])} lignes · "
-                f"{row['Compatibilité External']} · {row['Détection']}"
+                f"**{row['Nom']}**, {fmt_int(row['Lignes'])} lignes, importé le {row['Importé le']}. "
+                f"Analyse : {row['Détection'].lower()}."
             )
         with right:
-            if st.button("Ouvrir", key=f"open_hist_{ds_id}", use_container_width=True):
+            if st.button("Ouvrir", key=f"open_hist_{ds_id}", width="stretch"):
                 _persist_active_dataset(ds_id)
-                success_banner(f"Dataset ouvert : {row['Nom']}")
+                success_banner(f"Fichier ouvert : {html.escape(str(row['Nom']))}")
                 st.rerun()
 
     dataset_id = _active_dataset_id(datasets)
     if not dataset_id:
         empty_state(
-            "Aucun dataset actif",
-            "Importez un nouveau CSV ou cliquez sur Ouvrir dans l'historique.",
+            "Aucun fichier ouvert",
+            "Importez un fichier ou cliquez sur « Ouvrir ».",
         )
         return datasets
 
@@ -338,27 +333,19 @@ def _render_import(client: ApiClient, datasets: list[dict[str, Any]], limits: di
     batch = status_payload.get("batch") or {}
     batch_status = str(batch.get("status") or "not_started")
 
-    st.markdown('<div class="section-title">Dataset actif</div>', unsafe_allow_html=True)
+    section("Fichier ouvert")
     kpi_row(
         [
-            {"label": "Lignes", "value": fmt_int(meta.get("row_count")), "hint": "CSV", "tone": "kpi-total"},
-            {"label": "Colonnes", "value": fmt_int(meta.get("column_count")), "hint": "En-tête", "tone": "kpi-info"},
-            {"label": "Taille", "value": _fmt_bytes(meta.get("file_size")), "hint": "Fichier"},
-            {
-                "label": "Compatibilité External",
-                "value": str(compat.get("status") or "—"),
-                "hint": "Contrat 13 champs",
-                "tone": "kpi-ok" if compat.get("scoring_allowed") else "kpi-warn",
-            },
+            {"label": "paiements", "value": fmt_int(meta.get("row_count")), "hint": f"{fmt_int(meta.get('column_count'))} colonnes, {_fmt_bytes(meta.get('file_size'))}"},
+            {"label": "lignes lisibles", "value": fmt_int(compat.get("valid_rows")), "hint": "Prêtes à être analysées", "tone": "cool"},
+            {"label": "lignes ignorées", "value": fmt_int(compat.get("invalid_rows")), "hint": "Incomplètes ou incorrectes"},
         ]
     )
     st.markdown(
-        f"{_status_badge(compat.get('status', ''), EXT_COMPAT_LABELS)} "
-        f"{_status_badge(batch_status, EXT_BATCH_LABELS)} "
-        f"{compat.get('summary') or ''}",
+        f"{_status_badge(compat.get('status', ''), EXT_COMPAT_LABELS)} {_status_badge(batch_status, EXT_BATCH_LABELS)}",
         unsafe_allow_html=True,
     )
-    if st.button("Réinitialiser la sélection", key="clear_active_dataset"):
+    if st.button("Fermer ce fichier", key="clear_active_dataset"):
         _persist_active_dataset(None)
         st.rerun()
 
@@ -366,36 +353,28 @@ def _render_import(client: ApiClient, datasets: list[dict[str, Any]], limits: di
         missing = compat.get("missing_columns") or []
         if missing:
             warn_banner("Colonnes manquantes : " + ", ".join(missing))
-        st.caption("Corrigez le CSV puis réimportez. La détection reste bloquée tant que le contrat n'est pas rempli.")
+        st.caption("Ajoutez les colonnes manquantes au fichier, puis importez-le de nouveau.")
     else:
-        st.caption(
-            f"Scan : {compat.get('valid_rows', '—')} valides / "
-            f"{compat.get('invalid_rows', '—')} invalides sur {compat.get('total_rows', '—')} lignes. "
-            f"Détection : {_detection_status_fr(batch_status)}."
-        )
         if batch_status == "completed":
             c_det, c_val = st.columns(2)
             with c_det:
-                if st.button("Voir la détection existante →", use_container_width=True):
+                if st.button("Revoir les résultats", width="stretch"):
                     _set_step(2)
                     st.rerun()
             with c_val:
-                if st.button("Passer à la validation humaine →", type="primary", use_container_width=True):
+                if st.button("Vérifier les alertes", type="primary", width="stretch"):
                     _set_step(3)
                     st.rerun()
         else:
-            _nav_buttons(next_step=2, next_label="Passer à la détection →")
+            _nav_buttons(next_step=2, next_label="Continuer vers l'analyse")
     return datasets
 
 
 def _render_detection(client: ApiClient, dataset_id: str) -> None:
-    st.markdown('<div class="section-title">2. Détection</div>', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="analyzer-note">'
-        "Les libellés <em>FRAUD</em> / <em>NON_FRAUD</em> sont des <strong>prédictions du modèle</strong>, "
-        "pas des fraudes confirmées. Lancez la détection manuellement."
-        "</div>",
-        unsafe_allow_html=True,
+    section(
+        "Lancer l'analyse",
+        "Le modèle lit chaque ligne et lui donne une note de 0 à 100. Une « fraude probable » reste un avis du modèle, "
+        "pas une preuve.",
     )
 
     try:
@@ -419,8 +398,8 @@ def _render_detection(client: ApiClient, dataset_id: str) -> None:
     c1, c2 = st.columns([2, 1])
     with c2:
         force_rerun = st.checkbox(
-            "Forcer un nouveau scoring",
-            help="Archive le batch précédent s'il est déjà terminé.",
+            "Refaire l'analyse",
+            help="L'analyse précédente est archivée.",
             disabled=not scoring_ok,
             key=f"force_{dataset_id}",
         )
@@ -429,27 +408,27 @@ def _render_detection(client: ApiClient, dataset_id: str) -> None:
         can_launch = False
     with c1:
         launch = st.button(
-            "Lancer la détection",
+            "Lancer l'analyse",
             type="primary",
             disabled=not can_launch,
-            use_container_width=True,
+            width="stretch",
         )
 
     if launch:
-        with st.spinner("Détection en cours…"):
+        with st.spinner("Analyse en cours…"):
             try:
                 client.create_dataset_external_predictions(dataset_id, force=force_rerun)
-                success_banner("Détection terminée.")
+                success_banner("Analyse terminée.")
                 st.rerun()
             except ApiError as exc:
                 show_api_error(exc)
 
     if batch_status == "failed":
-        warn_banner(batch.get("error_message") or "La détection a échoué.")
+        warn_banner(batch.get("error_message") or "L'analyse a échoué.")
     elif batch_status == "running":
-        st.info("Une détection est déjà en cours sur ce dataset.")
+        st.info("Une analyse est déjà en cours sur ce fichier.")
     elif batch_status != "completed":
-        empty_state("Pas encore de résultats", "Cliquez sur « Lancer la détection ».")
+        empty_state("Pas encore de résultats", "Cliquez sur « Lancer l'analyse ».")
         _nav_buttons(back=1)
         return
 
@@ -464,21 +443,9 @@ def _render_detection(client: ApiClient, dataset_id: str) -> None:
 
     kpi_row(
         [
-            {"label": "Transactions (total)", "value": fmt_int(total), "hint": "Fichier", "tone": "kpi-total"},
-            {"label": "Analysées", "value": fmt_int(scored), "hint": "Scorées", "tone": "kpi-info"},
-            {"label": "Ignorées", "value": fmt_int(skipped), "hint": "Invalides", "tone": "kpi-warn"},
-            {
-                "label": "Taux FRAUD (modèle)",
-                "value": f"{pct} %" if pct is not None else "—",
-                "hint": "Prédiction, pas confirmation",
-                "tone": "kpi-warn",
-            },
-        ]
-    )
-    kpi_row(
-        [
-            {"label": "FRAUD prédites", "value": fmt_int(fraud), "hint": "Modèle", "tone": "kpi-danger"},
-            {"label": "NON_FRAUD prédites", "value": fmt_int(non_fraud), "hint": "Modèle", "tone": "kpi-ok"},
+            {"label": "paiements analysés", "value": fmt_int(scored), "hint": f"Sur {fmt_int(total)} lignes, {fmt_int(skipped)} ignorées"},
+            {"label": "sans rien de suspect", "value": fmt_int(non_fraud), "hint": "Avis du modèle", "tone": "cool"},
+            {"label": "fraudes probables", "value": fmt_int(fraud), "hint": f"{float(pct or 0):.1f} % du fichier".replace(".", ","), "tone": "hot"},
         ]
     )
 
@@ -486,12 +453,12 @@ def _render_detection(client: ApiClient, dataset_id: str) -> None:
     prefix = f"det_{dataset_id}"
     f1, f2 = st.columns(2)
     with f1:
-        pred_filter = st.selectbox("Filtre prédiction", ["ALL", "FRAUD", "NON_FRAUD"], key=f"{prefix}_pred")
+        pred_filter = st.selectbox(
+            "Avis du modèle", ["ALL", *PREDICTION_FR], format_func=lambda x: PREDICTION_FR.get(x, "Tous"), key=f"{prefix}_pred"
+        )
     with f2:
         level_filter = st.selectbox(
-            "Filtre niveau de risque",
-            ["ALL", "LOW", "MEDIUM", "HIGH", "CRITICAL"],
-            key=f"{prefix}_level",
+            "Niveau de risque", ["ALL", *LEVEL_FR], format_func=lambda x: LEVEL_FR.get(x, "Tous"), key=f"{prefix}_level"
         )
 
     params: dict[str, Any] = {}
@@ -508,27 +475,30 @@ def _render_detection(client: ApiClient, dataset_id: str) -> None:
 
     g1, g2 = st.columns(2)
     with g1:
+        section("Avis du modèle")
         dist = report.get("prediction_distribution") or {"FRAUD": fraud, "NON_FRAUD": non_fraud}
         st.plotly_chart(
-            prediction_donut(int(dist.get("FRAUD") or 0), int(dist.get("NON_FRAUD") or 0)),
-            use_container_width=True,
+            prediction_split(int(dist.get("FRAUD") or 0), int(dist.get("NON_FRAUD") or 0)),
+            width="stretch",
             config={"displayModeBar": False},
         )
     with g2:
+        section("Niveaux de risque")
         st.plotly_chart(
             risk_levels_horizontal(report.get("risk_level_distribution") or levels),
-            use_container_width=True,
+            width="stretch",
             config={"displayModeBar": False},
         )
     hist = report.get("score_histogram") or []
     if hist:
+        section("Répartition des notes")
         st.plotly_chart(
             score_histogram_bars(hist),
-            use_container_width=True,
+            width="stretch",
             config={"displayModeBar": False},
         )
 
-    st.markdown("**Transactions scorées**")
+    section("Paiements analysés")
     page_size = 50
     page = st.number_input("Page", min_value=1, value=1, step=1, key=f"{prefix}_page")
     offset = (int(page) - 1) * page_size
@@ -546,17 +516,17 @@ def _render_detection(client: ApiClient, dataset_id: str) -> None:
                 {
                     "Ligne": r.get("row_index"),
                     "Date": r.get("trans_date") or "—",
-                    "Merchant": r.get("merchant") or "—",
+                    "Commerçant": _merchant(r.get("merchant")),
                     "Montant": r.get("amt"),
-                    "Prédiction": r.get("prediction"),
-                    "Risk Score": r.get("risk_score"),
-                    "Risk Level": r.get("risk_level"),
+                    "Note de risque": r.get("risk_score"),
+                    "Avis du modèle": PREDICTION_FR.get(str(r.get("prediction")), "—"),
+                    "Niveau": LEVEL_FR.get(str(r.get("risk_level")), "—"),
                 }
                 for r in items
             ]
         )
-        st.dataframe(table, use_container_width=True, hide_index=True)
-        st.caption(f"{rows_payload.get('returned', 0)} / {rows_payload.get('total', 0)} lignes filtrées.")
+        st.dataframe(table, width="stretch", hide_index=True, column_config={"Note de risque": NOTE_COLUMN})
+        st.caption(f"{rows_payload.get('returned', 0)} lignes affichées sur {rows_payload.get('total', 0)}.")
     else:
         st.caption("Aucune ligne pour ces filtres.")
 
@@ -565,29 +535,46 @@ def _render_detection(client: ApiClient, dataset_id: str) -> None:
             dataset_id, "csv", params
         )
         st.download_button(
-            f"Exporter CSV ({count or '—'} lignes)",
+            f"Télécharger les résultats ({count or '—'} lignes)",
             data=csv_bytes,
             file_name=f"{dataset_id[:8]}_external_results.csv",
             mime="text/csv",
-            use_container_width=True,
+            width="stretch",
         )
     except ApiError as exc:
         show_api_error(exc)
 
-    _nav_buttons(back=1, next_step=3, next_label="Passer à la validation humaine →")
+    _nav_buttons(back=1, next_step=3, next_label="Vérifier les alertes")
+
+
+def _alert_card(row: dict[str, Any]) -> None:
+    score = float(row.get("risk_score") or 0)
+    if row.get("prediction") == "FRAUD":
+        title = "Fraude probable selon le modèle"
+        text = "La note dépasse la limite très stricte de ce modèle (environ 91 sur 100)."
+    else:
+        title = "Risque élevé, mais le modèle n'a pas conclu à une fraude"
+        text = "La note est haute sans atteindre la limite de ce modèle (environ 91 sur 100). Votre avis est donc essentiel."
+    facts = [
+        ("Montant", fmt_money(row.get("amt"))),
+        ("Commerçant", _merchant(row.get("merchant"))),
+        ("Catégorie", str(row.get("category") or "—").replace("_", " ")),
+        ("Date", str(row.get("trans_date") or "—")),
+        ("Note de risque", f"{score:.0f} sur 100"),
+        ("Niveau", LEVEL_FR.get(str(row.get("risk_level")), "—")),
+    ]
+    dl = "".join(f"<div><dt>{k}</dt><dd>{html.escape(str(v))}</dd></div>" for k, v in facts)
+    st.markdown(
+        f'<div class="verdict hot"><h3>{title}</h3><p>{text}</p><dl>{dl}</dl></div>', unsafe_allow_html=True
+    )
 
 
 def _render_human_validation(client: ApiClient, dataset_id: str) -> None:
-    st.markdown('<div class="section-title">3. Validation humaine</div>', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="analyzer-note">'
-        "Décisions d'analyste sur les prédictions External "
-        "(FRAUD ou risque HIGH/CRITICAL). "
-        "Stockage <strong>dans le dossier du dataset</strong> — "
-        "<em>pas</em> MongoDB, <em>pas</em> la page Review ULB, "
-        "<em>pas</em> l'évaluation Ground Truth (labels 0/1)."
-        "</div>",
-        unsafe_allow_html=True,
+    # Décisions stockées dans le dossier du dataset : ni MongoDB, ni page Review ULB, ni évaluation Ground Truth.
+    section(
+        "Vérifier les alertes",
+        "La liste contient les fraudes probables et les paiements à risque élevé ou critique, "
+        "même quand le modèle n'a pas conclu à une fraude.",
     )
 
     try:
@@ -597,18 +584,18 @@ def _render_human_validation(client: ApiClient, dataset_id: str) -> None:
         _nav_buttons(back=2)
         return
     if str((status_payload.get("batch") or {}).get("status")) != "completed":
-        empty_state("Détection requise", "Terminez l'étape Détection avant la validation humaine.")
+        empty_state("Analyse à faire", "Lancez d'abord l'analyse à l'étape 2.")
         _nav_buttons(back=2)
         return
 
     filter_status = st.selectbox(
-        "Filtrer la file",
+        "Alertes à afficher",
         ["PENDING_REVIEW", "ALL", "CONFIRMED_FRAUD", "FALSE_POSITIVE"],
         format_func=lambda s: {
             "PENDING_REVIEW": "En attente",
             "ALL": "Toutes",
             "CONFIRMED_FRAUD": "Fraudes confirmées",
-            "FALSE_POSITIVE": "Faux positifs",
+            "FALSE_POSITIVE": "Fausses alertes",
         }.get(s, s),
         key=f"rev_filter_{dataset_id}",
     )
@@ -625,85 +612,43 @@ def _render_human_validation(client: ApiClient, dataset_id: str) -> None:
     summary = payload.get("summary") or {}
     kpi_row(
         [
-            {
-                "label": "En attente",
-                "value": fmt_int(summary.get("pending_review")),
-                "hint": "À traiter",
-                "tone": "kpi-warn",
-            },
-            {
-                "label": "Fraudes confirmées",
-                "value": fmt_int(summary.get("confirmed_fraud")),
-                "hint": "Analyste",
-                "tone": "kpi-danger",
-            },
-            {
-                "label": "Faux positifs",
-                "value": fmt_int(summary.get("false_positive")),
-                "hint": "Légitimes",
-                "tone": "kpi-ok",
-            },
-            {
-                "label": "File totale",
-                "value": fmt_int(summary.get("queue_total")),
-                "hint": "FRAUD ou HIGH/CRITICAL",
-                "tone": "kpi-total",
-            },
+            {"label": "à vérifier", "value": fmt_int(summary.get("pending_review")), "hint": f"Sur {fmt_int(summary.get('queue_total'))} alertes", "tone": "hot"},
+            {"label": "fraudes confirmées", "value": fmt_int(summary.get("confirmed_fraud")), "hint": "Par une personne"},
+            {"label": "fausses alertes", "value": fmt_int(summary.get("false_positive")), "hint": "Signalées à tort"},
         ]
     )
-    st.caption(payload.get("note") or "")
 
     items = payload.get("items") or []
     if not items:
-        empty_state("File vide", "Aucune transaction à afficher pour ce filtre.")
+        empty_state("Aucune alerte ici", "Changez le filtre pour voir les autres alertes.")
         _nav_buttons(back=2)
         return
 
     options = {
-        f"#{it.get('row_index')} · {it.get('merchant') or '—'} · "
-        f"{it.get('prediction')} · {it.get('risk_level')} · "
-        f"{REVIEW_STATUS_FR.get(str(it.get('review_status')), it.get('review_status'))}": it
+        f"Ligne {it.get('row_index')}, {_merchant(it.get('merchant'))}, note {it.get('risk_score')} sur 100 "
+        f"({REVIEW_STATUS_FR.get(str(it.get('review_status')), it.get('review_status')).lower()})": it
         for it in items
     }
-    pick = st.selectbox("Transaction", list(options.keys()), key=f"rev_pick_{dataset_id}")
+    pick = st.selectbox("Alerte à traiter", list(options.keys()), key=f"rev_pick_{dataset_id}")
     current = options[pick]
 
-    st.markdown("**Détail**")
-    detail = pd.DataFrame(
-        [
-            {"Champ": "Ligne", "Valeur": current.get("row_index")},
-            {"Champ": "Date", "Valeur": current.get("trans_date") or "—"},
-            {"Champ": "Merchant", "Valeur": current.get("merchant") or "—"},
-            {"Champ": "Category", "Valeur": current.get("category") or "—"},
-            {"Champ": "Amount", "Valeur": current.get("amt")},
-            {"Champ": "Prédiction modèle", "Valeur": current.get("prediction")},
-            {"Champ": "Risk Score", "Valeur": current.get("risk_score")},
-            {"Champ": "Risk Level", "Valeur": current.get("risk_level")},
-            {
-                "Champ": "Décision actuelle",
-                "Valeur": REVIEW_STATUS_FR.get(
-                    str(current.get("review_status")), current.get("review_status")
-                ),
-            },
-        ]
-    )
-    st.dataframe(detail, use_container_width=True, hide_index=True)
+    _alert_card(current)
 
-    reviewer = st.text_input("Réviseur", value="demo-analyst", key=f"rev_analyst_{dataset_id}")
+    reviewer = st.text_input("Votre nom", value="demo-analyst", key=f"rev_analyst_{dataset_id}")
     new_status = st.radio(
-        "Décision",
+        "Votre décision",
         ["CONFIRMED_FRAUD", "FALSE_POSITIVE", "PENDING_REVIEW"],
         format_func=lambda s: REVIEW_STATUS_FR.get(s, s),
         horizontal=True,
         key=f"rev_status_{dataset_id}_{current.get('row_index')}",
     )
     comment = st.text_area(
-        "Commentaire (obligatoire pour une décision finale)",
+        "Raison de votre décision (obligatoire)",
         value=current.get("comment") or "",
         key=f"rev_comment_{dataset_id}_{current.get('row_index')}",
     )
 
-    if st.button("Enregistrer la décision", type="primary", use_container_width=True):
+    if st.button("Enregistrer la décision", type="primary", width="stretch"):
         with st.spinner("Enregistrement…"):
             try:
                 client.create_dataset_external_human_review(
@@ -714,7 +659,7 @@ def _render_human_validation(client: ApiClient, dataset_id: str) -> None:
                     reviewer_id=reviewer,
                     expected_version=int(current.get("version") or 0),
                 )
-                success_banner("Décision enregistrée (dossier dataset).")
+                success_banner("Décision enregistrée.")
                 st.rerun()
             except ApiError as exc:
                 show_api_error(exc)
@@ -733,7 +678,7 @@ def _render_human_validation(client: ApiClient, dataset_id: str) -> None:
         except ApiError:
             history = []
 
-    st.markdown("**Historique des décisions**")
+    section("Décisions déjà prises")
     if history:
         st.dataframe(
             pd.DataFrame(
@@ -743,14 +688,14 @@ def _render_human_validation(client: ApiClient, dataset_id: str) -> None:
                         "Décision": REVIEW_STATUS_FR.get(
                             str(h.get("review_status")), h.get("review_status")
                         ),
-                        "Commentaire": h.get("comment") or "",
-                        "Réviseur": h.get("reviewer_id") or "",
+                        "Raison": h.get("comment") or "",
+                        "Vérifié par": h.get("reviewer_id") or "",
                         "Date": _fmt_dt(h.get("decided_at_utc")),
                     }
                     for h in history
                 ]
             ),
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )
     else:
@@ -762,16 +707,7 @@ def _render_human_validation(client: ApiClient, dataset_id: str) -> None:
 def render_dataset_analyzer() -> None:
     """Point d'entrée — navigation à 3 étapes (stepper horizontal uniquement)."""
     client = get_client()
-    st.markdown(
-        '<div class="analyzer-note">'
-        "<strong>Dataset Analyzer</strong> — workflow External isolé : "
-        "Import → Détection → Validation humaine. "
-        "Indépendant du Dashboard / Review / Historique ULB. "
-        "Après actualisation (F5) : étape Import, aucun dataset actif ; "
-        "l'historique reste listé, à ouvrir explicitement."
-        "</div>",
-        unsafe_allow_html=True,
-    )
+    page_head("Analyser un fichier", "Faites lire au modèle tout un fichier de paiements, puis vérifiez ce qu'il signale.")
 
     try:
         datasets = _load_datasets(client)
@@ -795,12 +731,12 @@ def render_dataset_analyzer() -> None:
         step = 1
         _set_step(1)
     if step >= 2 and not active_id:
-        warn_banner("Importez un CSV ou cliquez sur Ouvrir dans l'historique.")
+        warn_banner("Choisissez d'abord un fichier.")
         _set_step(1)
         st.rerun()
         return
     if step == 3 and active_id and not detection_done:
-        warn_banner("Aucune détection terminée pour ce dataset. Passez d'abord par Détection.")
+        warn_banner("Lancez d'abord l'analyse.")
         _set_step(2)
         st.rerun()
         return

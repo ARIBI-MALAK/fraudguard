@@ -1,87 +1,82 @@
 # FraudGuard
 
-Academic prototype: two isolated card-fraud engines behind FastAPI + a Streamlit UI.
+Une application qui repère les paiements par carte inhabituels et laisse une personne décider.
 
-1. **ULB engine** — `V1`–`V28` + `Amount` → `POST /predict` → MongoDB → Dashboard / Review / Historique.
-2. **External engine** — 13 raw business fields → `POST /external-fraud/predict` (single) or Dataset Analyzer batch. **No Mongo writes.**
+**[Ouvrir le guide du projet](https://aribi-malak.github.io/fraudguard/)** : l'idée, les écrans, les résultats, les limites et l'équipe, expliqués en mots simples.
 
-`risk_score` is a 0–100 triage index, **not** a calibrated probability. `SUSPICIOUS` / `FRAUD` are **model outputs**, not confirmed fraud.
+Projet de fin de module « Développement d'applications intelligentes », EMSI. Encadrant : M. Bakkaliyedri Othman.
 
-## Requirements
+## En bref
 
-- Windows (tested), Python **3.12 or 3.13**
-- MongoDB listening on `mongodb://localhost:27017` (ULB path only)
-- Local artefacts **not stored in Git** (see below)
+1. Un paiement arrive dans l'application.
+2. Le modèle lui donne une note de risque de 0 à 100.
+3. À partir de 50, une alerte est créée.
+4. Une personne confirme la fraude ou signale une fausse alerte.
 
-## Install
+La note n'est pas une probabilité, et une alerte n'est pas une fraude prouvée.
+
+## Lancer le projet
+
+Le dossier complet du projet contient le code, les données et les modèles. Ouvrez [Docker Desktop](https://www.docker.com/products/docker-desktop/), puis lancez :
 
 ```powershell
-cd C:\fraud-detection-system
+docker compose up -d --build
+docker compose exec api python scripts/send_diverse_transactions.py
+```
+
+| Adresse | Contenu |
+|---|---|
+| http://127.0.0.1:8501 | L'application |
+| http://127.0.0.1:8000/guide | Le guide, sans Internet |
+| http://127.0.0.1:8000/docs | La documentation de l'API |
+
+Pour arrêter : `docker compose down`. Les données sont conservées.
+
+### Données et modèles
+
+Ils sont inclus dans le dossier complet. Le dépôt Git ne garde que le code : si vous partez d'un clone, placez-y ces fichiers.
+
+| Chemin | Rôle |
+|---|---|
+| `models/fraud_model.joblib`, `models/model_metadata.json` | Modèle du tableau de bord |
+| `models/external_fraud/` | Modèle de l'analyse de fichier |
+| `data/processed/external_fraud/preprocessor.joblib` | Préparation des données de l'analyse de fichier |
+| `data/raw/creditcard.csv` | Paiements d'exemple ([Kaggle](https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud)) |
+
+Sources et licences : [docs/DATASETS.md](docs/DATASETS.md).
+
+### Sans Docker (Windows, Python 3.12 ou 3.13, MongoDB)
+
+```powershell
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-pip install -r requirements-dev.txt   # pytest
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt numpy==2.4.4 pandas==2.2.3 scikit-learn==1.8.0 xgboost==3.2.0 imbalanced-learn==0.14.1 shap==0.52.0 joblib==1.5.3 mlflow==3.17.2
 Copy-Item .env.example .env
+.\.venv\Scripts\python.exe -m uvicorn api.main:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m streamlit run app/Home.py --server.port 8501
 ```
 
-Place datasets and models **on disk** (Git ignores them):
+Avec cette méthode, les fichiers importés dans « Analyser un fichier » sont effacés à chaque démarrage de l'API (`DATASET_IMPORTS_CLEAN_ON_STARTUP`).
 
-| Path | Role |
-|------|------|
-| `data/raw/creditcard.csv` | ULB training/history (~150 MiB). [Download](https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud) |
-| `data/raw/external/fraudTrain.csv` | External train only (not an Analyzer upload) |
-| `data/raw/external/fraudTest.csv` | External eval only |
-| `models/fraud_model.joblib` | ULB engine |
-| `models/model_metadata.json` | ULB threshold / risk bounds |
-| `models/external_fraud/external_fraud_model.joblib` | External `XGB_FULL` |
-| `data/processed/external_fraud/preprocessor.joblib` | External D5.1.1 preprocessor |
+## Organisation
 
-Sources and licences: [docs/DATASETS.md](docs/DATASETS.md).
+| Dossier | Contenu |
+|---|---|
+| `app/` | Interface (Streamlit) |
+| `api/` | API (FastAPI) |
+| `database/` | Enregistrement dans MongoDB |
+| `src/` | Données, modèles, notes de risque, explications |
+| `scripts/` | Entraînement et démonstration |
+| `docs/` | Guide et documentation technique |
+| `tests/` | Tests automatiques : `python -m pytest tests/` |
 
-If models are missing, **do not retrain during a demo**. Obtain the artefacts from the project author, or (offline, not demo) `python scripts/train.py` and `python scripts/train_external_fraud.py` after data prep.
+## Équipe
 
-Optional historical charts:
+| Membre | Domaine | Branche |
+|---|---|---|
+| Malak Aribi (responsable) | Modèles, mesures de qualité et explication des alertes | `malak` |
+| Oumaima Amtot | Données et exploration | `oumaima` |
+| Aicha Benabdelhanine | Interface | `aicha` |
+| Mohtada Yacour | API et base de données | `mohtada` |
+| Badr Ilala | Tests et Docker | `badr` |
 
-```powershell
-python scripts/build_historical_aggregates.py
-```
-
-## Run
-
-**Do not restart the API mid-demo** if Dataset Analyzer imports must be kept: `.env.example` sets `DATASET_IMPORTS_CLEAN_ON_STARTUP=true`, which **deletes** `data/processed/imports/` on process start.
-
-```powershell
-# Terminal 1 — API
-python -m uvicorn api.main:app --host 127.0.0.1 --port 8000
-
-# Terminal 2 — UI
-streamlit run app/Home.py --server.port 8501
-```
-
-- API docs: <http://127.0.0.1:8000/docs>
-- UI: <http://127.0.0.1:8501> — pages **Dashboard**, **Review**, **Historique**, **Dataset Analyzer** (Analyzer is isolated from operational Mongo).
-
-Health: `GET /health` (ULB + Mongo). External engine: `GET /external-fraud/health`.
-
-## Tests
-
-```powershell
-python -m pytest tests/
-```
-
-## Demo
-
-Follow [docs/DEMO.md](docs/DEMO.md) (synthetic transactions and a tiny CSV only).
-
-## Layout
-
-| Path | Content |
-|------|---------|
-| `api/` | FastAPI |
-| `app/` | Streamlit |
-| `src/external_fraud/` | External engine |
-| `docs/` | API, dashboard, external workflow |
-| `reports/` | Training / EDA outputs (local, gitignored; regenerable via scripts) |
-| `scripts/` | Train / demo helpers |
-
-Git does **not** version `.env`, `data/raw/*`, `models/*`, `mlruns/`, or `reports/*`.
+Chacun travaille sur sa branche, puis ouvre une *pull request* vers `main`.

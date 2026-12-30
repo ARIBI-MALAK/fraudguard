@@ -177,13 +177,11 @@ def test_client_pagination_and_filters(api_server):
     assert "items" in pending and "total" in pending
 
 
-def test_dashboard_four_page_structure():
-    """Navigation : Dashboard, Review, Historique, Dataset Analyzer."""
+def test_dashboard_page_structure():
+    """Navigation : Accueil, Tableau de bord, Alertes, Historique, Analyser un fichier."""
     home = pathlib.Path("app/Home.py").read_text(encoding="utf-8")
-    assert 'title="Dashboard"' in home
-    assert 'title="Review"' in home
-    assert 'title="Historique"' in home
-    assert 'title="Dataset Analyzer"' in home
+    for title in ("Accueil", "Tableau de bord", "Alertes à vérifier", "Historique", "Analyser un fichier"):
+        assert f'title="{title}"' in home
     assert "st.navigation" in home
     assert "render_dataset_analyzer" in home
 
@@ -192,7 +190,7 @@ def test_dashboard_four_page_structure():
         page_py = [p for p in pages_dir.glob("*.py") if p.name != "__init__.py"]
         assert page_py == [], f"Anciennes pages Streamlit encore présentes: {page_py}"
 
-    for name in ("dashboard.py", "review.py", "historique.py", "dataset_analyzer.py"):
+    for name in ("accueil.py", "dashboard.py", "review.py", "historique.py", "dataset_analyzer.py"):
         assert (pathlib.Path("app/views") / name).exists()
 
     # Pas de formulaire / page de test de transaction

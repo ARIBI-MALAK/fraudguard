@@ -103,6 +103,10 @@ class ApiClient:
     def get_transaction(self, transaction_id: str) -> dict[str, Any]:
         return self._request("GET", f"/transactions/{transaction_id}")
 
+    def get_explanation(self, transaction_id: str) -> dict[str, Any]:
+        # Le premier calcul charge la bibliothèque d'explication : il peut être plus long.
+        return self._request("GET", f"/transactions/{transaction_id}/explanation", timeout=45)
+
     # --- revue humaine ----------------------------------------------------------------------
 
     def list_pending_reviews(self, params: dict[str, Any] | None = None) -> dict[str, Any]:

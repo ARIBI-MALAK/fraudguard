@@ -224,13 +224,13 @@ def test_analyzer_view_has_no_mongo_or_scoring():
 def test_analyzer_ui_three_step_workflow():
     text = pathlib.Path("app/views/dataset_analyzer.py").read_text(encoding="utf-8")
     for phrase in (
-        "Import du dataset",
-        "Historique des datasets récents",
-        "Lancer la détection",
-        "Validation humaine",
-        "Importer et analyser",
+        "Choisir un fichier",
+        "Fichiers déjà importés",
+        "Lancer l'analyse",
+        "Vérifier les alertes",
+        "Importer ce fichier",
         "Fraudes confirmées",
-        "Faux positifs",
+        "Fausses alertes",
     ):
         assert phrase in text
     # Anciens onglets techniques retirés de la navigation principale
@@ -249,7 +249,7 @@ def test_analyzer_ui_three_step_workflow():
     assert "Étapes Analyzer" not in text
     assert "analyzer_stepper_" in text
     assert "_bootstrap_after_refresh" in text
-    assert "Non exécutée" in text
+    assert "À faire" in text
     assert "Terminée" in text
     # D6.2 — F5 sans restauration auto ; ouverture explicite
     assert 'pop("analyzer_selected_id"' in text or "analyzer_selected_id" in text
@@ -257,7 +257,7 @@ def test_analyzer_ui_three_step_workflow():
     assert 'st.button("Ouvrir"' in text or 'st.button("Ouvrir",' in text
     assert "_restore_active_dataset" not in text
     assert 'query_params["dataset_id"] =' not in text
-    assert "Aucun dataset actif" in text
+    assert "Aucun fichier ouvert" in text
 
 
 def test_existing_pages_still_present():

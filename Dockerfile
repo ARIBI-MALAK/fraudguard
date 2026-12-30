@@ -16,6 +16,7 @@ COPY app ./app
 COPY database ./database
 COPY src ./src
 COPY scripts ./scripts
+COPY docs/index.html ./docs/index.html
 
 # Les modèles et les données ne sont pas copiés : ils sont montés par docker-compose.yml.
 EXPOSE 8000 8501

@@ -1,4 +1,4 @@
-"""Page Review — validation inline + décisions de la semaine."""
+"""Page Alertes à vérifier — une personne confirme la fraude ou signale une fausse alerte."""
 
 from __future__ import annotations
 
@@ -11,177 +11,126 @@ from app.components.ui import (
     REVIEW_LABELS,
     cached_transactions,
     empty_state,
+    fmt_date,
     fmt_int,
+    page_head,
+    section,
     show_api_error,
-    success_banner,
-    transactions_table_rows,
-    week_start_utc,
+    transactions_table,
+    verdict_card,
+    why_card,
 )
+
+MIN_COMMENT = 5
+
+
+def _load(status: str) -> dict:
+    params = {"review_status": status, "sort": "created_at_desc", "limit": 50, "offset": 0}
+    return cached_transactions(json.dumps(params, sort_keys=True))
 
 
 def render_review() -> None:
-    week_from = week_start_utc().isoformat()
-
-    reviewer_id = st.text_input("Réviseur", value="demo-analyst", key="reviewer_id")
-    if not (reviewer_id or "").strip():
-        st.error("Identifiant du réviseur requis.")
-        st.stop()
-    reviewer_id = reviewer_id.strip()
+    page_head(
+        "Alertes à vérifier",
+        "Le modèle signale, vous décidez. Lisez la fiche, écrivez la raison de votre choix, puis tranchez.",
+    )
+    done = st.session_state.pop("review_done", None)
+    if done:
+        st.success(done)
 
     try:
-        pending = cached_transactions(
-            json.dumps(
-                {
-                    "review_status": "PENDING_REVIEW",
-                    "from": week_from,
-                    "sort": "created_at_desc",
-                    "limit": 50,
-                    "offset": 0,
-                },
-                sort_keys=True,
-            )
-        )
-        confirmed = cached_transactions(
-            json.dumps(
-                {
-                    "review_status": "CONFIRMED_FRAUD",
-                    "from": week_from,
-                    "sort": "created_at_desc",
-                    "limit": 50,
-                    "offset": 0,
-                },
-                sort_keys=True,
-            )
-        )
-        false_pos = cached_transactions(
-            json.dumps(
-                {
-                    "review_status": "FALSE_POSITIVE",
-                    "from": week_from,
-                    "sort": "created_at_desc",
-                    "limit": 50,
-                    "offset": 0,
-                },
-                sort_keys=True,
-            )
-        )
+        pending = _load("PENDING_REVIEW")
+        confirmed = _load("CONFIRMED_FRAUD")
+        false_pos = _load("FALSE_POSITIVE")
     except ApiError as exc:
         show_api_error(exc)
         st.stop()
 
-    pending_items = pending.get("items") or []
-    decided_items = (confirmed.get("items") or []) + (false_pos.get("items") or [])
-    decided_items.sort(key=lambda x: str(x.get("created_at") or ""), reverse=True)
-
-    # --- Tableau 1 : à valider + actions dans le même bloc ---------------------------------
-    st.markdown('<div class="section-title">À valider</div>', unsafe_allow_html=True)
-    st.metric("En attente", fmt_int(pending.get("total") or 0))
-
-    if not pending_items:
-        empty_state("Aucune alerte en attente", "Cette semaine.")
+    items = pending.get("items") or []
+    if not items:
+        empty_state("Aucune alerte en attente", "Toutes les alertes ont été vérifiées. Les prochaines apparaîtront ici.")
     else:
+        _render_pending(items, int(pending.get("total") or 0))
+
+    decided = (confirmed.get("items") or []) + (false_pos.get("items") or [])
+    decided.sort(key=lambda x: str((x.get("review") or {}).get("reviewed_at") or ""), reverse=True)
+    section("Décisions déjà prises", "" if decided else "Vos décisions s'afficheront ici.")
+    if decided:
         st.dataframe(
-            transactions_table_rows(pending_items, include_wait=True),
-            use_container_width=True,
+            [
+                {
+                    "Identifiant": i.get("transaction_id"),
+                    "Décision": REVIEW_LABELS.get((i.get("review") or {}).get("status", ""), "—"),
+                    "Raison": (i.get("review") or {}).get("comment"),
+                    "Vérifié par": (i.get("review") or {}).get("reviewer_id"),
+                    "Note de risque": (i.get("result") or {}).get("risk_score"),
+                    "Date": fmt_date((i.get("review") or {}).get("reviewed_at")),
+                }
+                for i in decided
+            ],
+            width="stretch",
             hide_index=True,
         )
-        ids = [i.get("transaction_id") for i in pending_items if i.get("transaction_id")]
-        selected = st.selectbox("Transaction", options=ids, key="review_selected")
 
-        detail = None
-        try:
-            detail = get_client().get_transaction(selected)
-        except ApiError as exc:
-            show_api_error(exc)
 
-        if detail and (detail.get("review") or {}).get("status") == "PENDING_REVIEW":
-            result = detail.get("result") or {}
-            review = detail.get("review") or {}
-            expected_version = int(review.get("version") or 1)
-
-            c1, c2, c3, c4 = st.columns([1.2, 1, 1, 1.4])
-            c1.metric("Score", result.get("risk_score", "—"))
-            c2.metric("Risque", result.get("risk_level", "—"))
-            c3.metric("Analyse", result.get("prediction", "—"))
-            c4.metric("Montant", detail.get("amount", "—"))
-
-            comment = st.text_input(
-                "Commentaire",
-                placeholder="Obligatoire (min. 5 caractères)",
-                key=f"review_comment_{selected}",
-            )
-            b1, b2 = st.columns(2)
-            with b1:
-                if st.button("Valider (d'accord)", type="primary", use_container_width=True):
-                    _submit(
-                        selected,
-                        "CONFIRMED_FRAUD",
-                        comment,
-                        reviewer_id,
-                        expected_version,
-                    )
-            with b2:
-                if st.button("Contester (faux positif)", use_container_width=True):
-                    _submit(
-                        selected,
-                        "FALSE_POSITIVE",
-                        comment,
-                        reviewer_id,
-                        expected_version,
-                    )
-
-    st.markdown('<div class="divider-soft"></div>', unsafe_allow_html=True)
-
-    # --- Tableau 2 : décisions déjà prises cette semaine -----------------------------------
-    st.markdown('<div class="section-title">Mes décisions (semaine)</div>', unsafe_allow_html=True)
-    st.metric("Décidées", fmt_int(len(decided_items)))
-
-    if not decided_items:
-        empty_state("Aucune décision cette semaine", "")
-        return
-
-    decided_rows = []
-    for item in decided_items:
-        result = item.get("result") or {}
-        review = item.get("review") or {}
-        decided_rows.append(
-            {
-                "ID": item.get("transaction_id"),
-                "Date (UTC)": item.get("created_at"),
-                "Montant": item.get("amount"),
-                "Score": result.get("risk_score"),
-                "Risque": result.get("risk_level"),
-                "Analyse": result.get("prediction"),
-                "Ma décision": REVIEW_LABELS.get(review.get("status", ""), review.get("status")),
-                "Réviseur": review.get("reviewer_id"),
-                "Commentaire": review.get("comment"),
-            }
+def _render_pending(items: list[dict], total: int) -> None:
+    ids = [i.get("transaction_id") for i in items if i.get("transaction_id")]
+    scores = {i.get("transaction_id"): (i.get("result") or {}).get("risk_score") for i in items}
+    c1, c2 = st.columns([2, 1])
+    with c1:
+        selected = st.selectbox(
+            f"Alerte à traiter ({fmt_int(total)} en attente)",
+            options=ids,
+            format_func=lambda x: f"{x}, note {float(scores.get(x) or 0):.0f} sur 100",
+            key="review_selected",
         )
-    st.dataframe(decided_rows, use_container_width=True, hide_index=True)
+    with c2:
+        reviewer_id = st.text_input("Votre nom (sans espace)", value="demo-analyst", key="reviewer_id").strip()
 
-
-def _submit(
-    transaction_id: str,
-    status: str,
-    comment: str | None,
-    reviewer_id: str,
-    expected_version: int,
-) -> None:
-    text = (comment or "").strip()
-    if len(text) < 5:
-        st.error("Commentaire obligatoire (5 caractères minimum).")
+    try:
+        detail = get_client().get_transaction(selected)
+    except ApiError as exc:
+        show_api_error(exc)
         return
-    body = {
-        "status": status,
-        "comment": text,
-        "reviewer_id": reviewer_id,
-        "expected_version": expected_version,
-    }
+    if (detail.get("review") or {}).get("status") != "PENDING_REVIEW":
+        st.info("Cette alerte vient d'être traitée. Choisissez-en une autre.")
+        return
+
+    verdict_card(detail)
+    why_card(selected, "SUSPICIOUS")
+    version = int((detail.get("review") or {}).get("version") or 1)
+    comment = st.text_input(
+        "Raison de votre décision",
+        placeholder="Exemple : note très élevée, montant inhabituel",
+        help=f"Obligatoire, {MIN_COMMENT} caractères minimum.",
+        key=f"review_comment_{selected}",
+    )
+    b1, b2 = st.columns(2)
+    with b1:
+        if st.button("Confirmer la fraude", type="primary", width="stretch"):
+            _submit(selected, "CONFIRMED_FRAUD", comment, reviewer_id, version)
+    with b2:
+        if st.button("C'est une fausse alerte", width="stretch"):
+            _submit(selected, "FALSE_POSITIVE", comment, reviewer_id, version)
+
+    with st.expander("Voir toutes les alertes en attente"):
+        transactions_table(items, include_wait=True)
+
+
+def _submit(transaction_id: str, status: str, comment: str | None, reviewer_id: str, expected_version: int) -> None:
+    text = (comment or "").strip()
+    if not reviewer_id:
+        st.error("Indiquez votre nom avant de décider.")
+        return
+    if len(text) < MIN_COMMENT:
+        st.error(f"Écrivez la raison de votre décision ({MIN_COMMENT} caractères minimum).")
+        return
+    body = {"status": status, "comment": text, "reviewer_id": reviewer_id, "expected_version": expected_version}
     try:
         get_client().submit_review(transaction_id, body)
     except ApiError as exc:
         show_api_error(exc)
         return
-    success_banner("Décision enregistrée.")
+    st.session_state["review_done"] = f"Décision enregistrée pour {transaction_id} : {REVIEW_LABELS[status].lower()}."
     st.cache_data.clear()
     st.rerun()

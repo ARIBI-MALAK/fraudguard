@@ -29,22 +29,22 @@ Invoke-RestMethod http://127.0.0.1:8000/predict -Method Post -ContentType applic
 
 Dire : `SUSPICIOUS` = score de tri, pas une fraude prouvée. `risk_score` ≠ probabilité.
 
-### 2. Dashboard
+### 2. Tableau de bord
 
-Ouvrir <http://127.0.0.1:8501> → **Dashboard** → Actualiser. La transaction apparaît dans les dernières opérations. Les KPI sont **opérationnels** (API/Mongo), pas le CSV ULB historique.
+Ouvrir <http://127.0.0.1:8501> → **Tableau de bord**. La transaction apparaît dans les dernières opérations. Les KPI sont **opérationnels** (API/Mongo), pas le CSV ULB historique.
 
-### 3. Review et Historique
+### 3. Alertes à vérifier et Historique
 
-Si `review_status = PENDING_REVIEW` : page **Review** → accord / désaccord + commentaire (`demo-analyst` n’est pas une vraie auth).
+Si `review_status = PENDING_REVIEW` : page **Alertes à vérifier** → confirmer la fraude ou signaler une fausse alerte, avec une raison (`demo-analyst` n’est pas une vraie auth).
 
 Page **Historique** : archive des transactions et décisions. Ces trois pages **ne** scorent **pas** le moteur External et **n’**affichent **pas** les imports Analyzer.
 
-### 4–6. Dataset Analyzer (3 étapes)
+### 4–6. Analyser un fichier (3 étapes)
 
 Créer un petit `demo_external_tiny.csv` (13 champs + `is_fraud` optionnel) — **pas** les gros CSV train/test.
 
-1. **Import** — « Importer et analyser », vérifier la compatibilité External (pas D3 ULB).  
-2. **Détection** — « Lancer la détection » (manuel). KPI, graphiques, table, export CSV.  
+1. **Import** — « Importer ce fichier », vérifier la compatibilité External (pas D3 ULB).  
+2. **Détection** — « Lancer l'analyse » (manuel). KPI, graphiques, table, export CSV.  
 3. **Validation humaine** — décisions CONFIRMED_FRAUD / FALSE_POSITIVE / PENDING_REVIEW (commentaire obligatoire pour une décision finale). Stockage fichier dataset, **pas** Mongo / Review ULB.
 
 `FRAUD` / `NON_FRAUD` = sorties modèle. Décision humaine ≠ Ground Truth D5.7.

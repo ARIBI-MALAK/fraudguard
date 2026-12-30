@@ -1,7 +1,8 @@
-"""Point d'entrée FraudGuard — navigation à 4 pages."""
+"""Point d'entrée FraudGuard — navigation à 5 pages."""
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -11,63 +12,52 @@ if str(_PROJECT_ROOT) not in sys.path:
 
 import streamlit as st
 
-from app.components.ui import inject_styles, page_setup
+from app.components.ui import inject_styles
+from app.views.accueil import render_accueil
 from app.views.dashboard import render_dashboard
 from app.views.dataset_analyzer import render_dataset_analyzer
 from app.views.historique import render_historique
 from app.views.review import render_review
 
+# Adresse du guide vue depuis le navigateur (peut être remplacée par le lien public).
+GUIDE_URL = os.getenv("GUIDE_URL", "http://127.0.0.1:8000/guide")
 
-def _dashboard_page() -> None:
-    page_setup("Dashboard")
-    render_dashboard()
-
-
-def _review_page() -> None:
-    page_setup("Review")
-    render_review()
-
-
-def _historique_page() -> None:
-    page_setup("Historique")
-    render_historique()
-
-
-def _dataset_analyzer_page() -> None:
-    page_setup("Dataset Analyzer")
-    render_dataset_analyzer()
-
+# Affichés en permanence dans la barre latérale.
+SUPERVISOR = "M. Bakkaliyedri Othman"
+TEAM = ("Malak Aribi", "Oumaima Amtot", "Aicha Benabdelhanine", "Mohtada Yacour", "Badr Ilala")
 
 st.set_page_config(
     page_title="FraudGuard",
-    page_icon="🛡️",
+    page_icon=":material/shield:",
     layout="wide",
     initial_sidebar_state="expanded",
 )
-
 inject_styles()
+st.logo(str(Path(__file__).parent / "static" / "logo.svg"), size="large")
+
+PAGES = {
+    "accueil": st.Page(render_accueil, title="Accueil", icon=":material/home:", url_path="accueil", default=True),
+    "dashboard": st.Page(render_dashboard, title="Tableau de bord", icon=":material/monitoring:", url_path="tableau-de-bord"),
+    "alertes": st.Page(render_review, title="Alertes à vérifier", icon=":material/notifications:", url_path="alertes"),
+    "historique": st.Page(render_historique, title="Historique", icon=":material/history:", url_path="historique"),
+    "fichier": st.Page(render_dataset_analyzer, title="Analyser un fichier", icon=":material/upload_file:", url_path="fichier"),
+}
+# Permet aux pages de créer des liens entre elles.
+st.session_state["pages"] = PAGES
+st.session_state["guide_url"] = GUIDE_URL
+
+nav = st.navigation(list(PAGES.values()))
 
 with st.sidebar:
     st.markdown(
-        """
-        <div class="sidebar-brand">
-          <div class="sidebar-logo">FG</div>
-          <div>
-            <div class="brand-mark">FraudGuard</div>
-            <div class="brand-sub">Surveillance financière</div>
-          </div>
-        </div>
-        <div class="sidebar-divider"></div>
-        """,
+        '<div class="side-key">'
+        '<p><i style="background:#a08bff"></i>Violet : paiement jugé normal</p>'
+        '<p><i style="background:#ff8a3d"></i>Orange : paiement à vérifier</p>'
+        f'<a class="side-guide" href="{GUIDE_URL}" target="_blank" rel="noopener">Ouvrir le guide du projet</a>'
+        "</div>"
+        f'<div class="side-team"><small>Encadrant</small><b>{SUPERVISOR}</b>'
+        f'<small>Équipe</small>{"".join(f"<span>{name}</span>" for name in TEAM)}</div>',
         unsafe_allow_html=True,
     )
 
-nav = st.navigation(
-    [
-        st.Page(_dashboard_page, title="Dashboard", icon="📊", default=True),
-        st.Page(_review_page, title="Review", icon="🔍"),
-        st.Page(_historique_page, title="Historique", icon="📁"),
-        st.Page(_dataset_analyzer_page, title="Dataset Analyzer", icon="📑"),
-    ]
-)
 nav.run()

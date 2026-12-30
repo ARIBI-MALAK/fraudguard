@@ -24,7 +24,9 @@ from api.routes import (
     dataset_external_predictions,
     dataset_external_reviews,
     datasets,
+    explain,
     external_fraud,
+    guide,
     health,
     predict,
     reviews,
@@ -143,9 +145,11 @@ def create_app(
 
     register_error_handlers(app)
     app.include_router(health.router)
+    app.include_router(guide.router)
     app.include_router(predict.router)
     app.include_router(scoring.router)
     app.include_router(transactions.router)
+    app.include_router(explain.router)
     app.include_router(reviews.router)
     app.include_router(stats.router)
     app.include_router(datasets.router)

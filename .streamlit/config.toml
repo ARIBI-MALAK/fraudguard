@@ -1,3 +1,41 @@
-# Streamlit client upload ceiling (MiB). Keep >= DATASET_MAX_UPLOAD_BYTES (API is the source of truth).
+# FraudGuard : apparence et limites de l'interface.
 [server]
+# Limite d'envoi (Mio). Garder >= DATASET_MAX_UPLOAD_BYTES (l'API fait foi).
 maxUploadSize = 200
+# Sert app/static (police embarquée : l'interface reste identique sans Internet).
+enableStaticServing = true
+
+[client]
+# Masque le menu de développement et le bouton « Deploy ».
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "dark"
+primaryColor = "#FF8A3D"
+backgroundColor = "#130B35"
+secondaryBackgroundColor = "#231856"
+textColor = "#F4F0FF"
+linkColor = "#FFB27A"
+borderColor = "#4A3C8C"
+showWidgetBorder = true
+baseRadius = "12px"
+buttonRadius = "full"
+font = "Outfit, Segoe UI, sans-serif"
+headingFont = "Outfit, Segoe UI, sans-serif"
+dataframeHeaderBackgroundColor = "#231856"
+dataframeBorderColor = "#3B2F78"
+
+[[theme.fontFaces]]
+family = "Outfit"
+url = "app/static/Outfit.woff2"
+style = "normal"
+weight = "100 900"
+
+[theme.sidebar]
+backgroundColor = "#0D0727"
+secondaryBackgroundColor = "#231856"
+textColor = "#E9E2FF"
+borderColor = "#33276B"
