@@ -1,0 +1,35 @@
+\begin{figure}[H]\centering\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[seqt/.style={font=\sffamily\scriptsize,inner sep=.6pt,align=center}]
+\draw[marine!45,dashed] (1.95,-.4)--(1.95,-17.30);
+\node[bloc,minimum height=.85cm,inner sep=4pt,font=\sffamily\footnotesize] at (1.95,0) {Personne\\qui vérifie};
+\draw[marine!45,dashed] (5.85,-.4)--(5.85,-17.30);
+\node[bloc,minimum height=.85cm,inner sep=4pt,font=\sffamily\footnotesize] at (5.85,0) {Interface};
+\draw[marine!45,dashed] (9.75,-.4)--(9.75,-17.30);
+\node[bloc,minimum height=.85cm,inner sep=4pt,font=\sffamily\footnotesize] at (9.75,0) {API};
+\draw[marine!45,dashed] (13.65,-.4)--(13.65,-17.30);
+\node[bloc,minimum height=.85cm,inner sep=4pt,font=\sffamily\footnotesize] at (13.65,0) {FraudPredictor};
+\draw[marine!45,dashed] (17.55,-.4)--(17.55,-17.30);
+\node[bloc,minimum height=.85cm,inner sep=4pt,font=\sffamily\footnotesize] at (17.55,0) {Repository};
+\draw[marine!60] (.15,-11.27) rectangle (19.35,-16.93); \node[anchor=north west,font=\sffamily\scriptsize\bfseries,fill=marineclair,draw=marine!60,inner sep=2pt] at (.15,-11.27) {alt}; \node[lab,anchor=north west,font=\sffamily\scriptsize\bfseries] at (.85,-11.27) {[version à jour, alerte en attente]};
+\draw[fl] (2.00,-1.15)--(5.80,-1.15) node[seqt,midway,above=1.5pt] {ouvrir une alerte};
+\draw[fl] (5.90,-1.95)--(9.70,-1.95) node[seqt,midway,above=1.5pt] {\texttt{GET /transactions/\{id\}}};
+\draw[fl] (9.80,-2.75)--(17.50,-2.75) node[seqt,midway,above=1.5pt] {\texttt{get\_by\_id()}};
+\draw[fl,dashed] (17.50,-3.55)--(9.80,-3.55) node[seqt,midway,above=1.5pt] {paiement et état};
+\draw[fl,dashed] (9.70,-4.35)--(5.90,-4.35) node[seqt,midway,above=1.5pt] {détail du paiement};
+\draw[fl] (5.90,-5.15)--(9.70,-5.15) node[seqt,midway,above=1.5pt] {\texttt{GET .../explanation}};
+\draw[fl] (9.80,-5.95)--(13.60,-5.95) node[seqt,midway,above=1.5pt] {\texttt{predict(explain)}};
+\draw[fl,dashed] (13.60,-6.75)--(9.80,-6.75) node[seqt,midway,above=1.5pt] {5 variables principales};
+\draw[fl,dashed] (9.70,-7.55)--(5.90,-7.55) node[seqt,midway,above=1.5pt] {explication};
+\draw[fl,dashed] (5.80,-8.35)--(2.00,-8.35) node[seqt,midway,above=1.5pt] {fiche et raisons de la note};
+\draw[fl] (2.00,-9.15)--(5.80,-9.15) node[seqt,midway,above=1.5pt] {écrire la raison et décider};
+\draw[fl] (5.90,-9.95)--(9.70,-9.95) node[seqt,midway,above=1.5pt] {\texttt{POST .../review}};
+\draw[fl] (9.80,-10.75)--(17.50,-10.75) node[seqt,midway,above=1.5pt] {\texttt{submit\_review(version)}};
+\draw[fl,dashed] (17.50,-12.00)--(9.80,-12.00) node[seqt,midway,above=1.5pt] {décision et historique};
+\draw[fl,dashed] (9.70,-12.80)--(5.90,-12.80) node[seqt,midway,above=1.5pt] {200};
+\draw[fl,dashed] (5.80,-13.60)--(2.00,-13.60) node[seqt,midway,above=1.5pt] {décision enregistrée};
+\draw[marine!60,dashed] (.15,-14.12)--(19.35,-14.12); \node[lab,anchor=north west,font=\sffamily\scriptsize\bfseries] at (.2,-14.13) {[alerte déjà traitée]};
+\draw[fl,dashed] (17.50,-14.85)--(9.80,-14.85) node[seqt,midway,above=1.5pt] {\texttt{ReviewConflictError}};
+\draw[fl,dashed] (9.70,-15.65)--(5.90,-15.65) node[seqt,midway,above=1.5pt] {erreur 409};
+\draw[fl,dashed] (5.80,-16.45)--(2.00,-16.45) node[seqt,midway,above=1.5pt] {alerte déjà traitée};
+\end{tikzpicture}}
+\caption{Diagramme de séquence : expliquer et vérifier une alerte}\label{fig:seq_review}\end{figure}

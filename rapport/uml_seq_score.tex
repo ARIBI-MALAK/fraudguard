@@ -1,0 +1,33 @@
+\begin{figure}[H]\centering\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[seqt/.style={font=\sffamily\scriptsize,inner sep=.6pt,align=center}]
+\draw[marine!45,dashed] (1.95,-.4)--(1.95,-15.25);
+\node[bloc,minimum height=.85cm,inner sep=4pt,font=\sffamily\footnotesize] at (1.95,0) {Émetteur};
+\draw[marine!45,dashed] (5.85,-.4)--(5.85,-15.25);
+\node[bloc,minimum height=.85cm,inner sep=4pt,font=\sffamily\footnotesize] at (5.85,0) {API};
+\draw[marine!45,dashed] (9.75,-.4)--(9.75,-15.25);
+\node[bloc,minimum height=.85cm,inner sep=4pt,font=\sffamily\footnotesize] at (9.75,0) {FraudPredictor};
+\draw[marine!45,dashed] (13.65,-.4)--(13.65,-15.25);
+\node[bloc,minimum height=.85cm,inner sep=4pt,font=\sffamily\footnotesize] at (13.65,0) {Repository};
+\draw[marine!45,dashed] (17.55,-.4)--(17.55,-15.25);
+\node[bloc,minimum height=.85cm,inner sep=4pt,font=\sffamily\footnotesize] at (17.55,0) {MongoDB};
+\draw[marine!60] (.15,-10.82) rectangle (19.35,-14.88); \node[anchor=north west,font=\sffamily\scriptsize\bfseries,fill=marineclair,draw=marine!60,inner sep=2pt] at (.15,-10.82) {alt}; \node[lab,anchor=north west,font=\sffamily\scriptsize\bfseries] at (.85,-10.82) {[identifiant déjà utilisé]};
+\draw[marine!60] (.15,-2.47) rectangle (19.35,-10.53); \node[anchor=north west,font=\sffamily\scriptsize\bfseries,fill=marineclair,draw=marine!60,inner sep=2pt] at (.15,-2.47) {alt}; \node[lab,anchor=north west,font=\sffamily\scriptsize\bfseries] at (.85,-2.47) {[champ manquant ou incorrect]};
+\draw[fl] (2.00,-1.15)--(5.80,-1.15) node[seqt,midway,above=1.5pt] {\texttt{POST /transactions/score}};
+\draw[fl] (5.85,-1.95)--++(.55,0)--++(0,-.3)--++(-.5,0); \node[seqt,anchor=west] at (6.47,-2.10) {contrôler les champs};
+\draw[fl,dashed] (5.80,-3.20)--(2.00,-3.20) node[seqt,midway,above=1.5pt] {erreur 422};
+\draw[marine!60,dashed] (.15,-3.72)--(19.35,-3.72); \node[lab,anchor=north west,font=\sffamily\scriptsize\bfseries] at (.2,-3.73) {[paiement valide]};
+\draw[fl] (5.90,-4.45)--(9.70,-4.45) node[seqt,midway,above=1.5pt] {\texttt{predict()}};
+\draw[fl] (9.75,-5.25)--++(.55,0)--++(0,-.3)--++(-.5,0); \node[seqt,anchor=west] at (10.37,-5.40) {calculer la note};
+\draw[fl,dashed] (9.70,-6.05)--(5.90,-6.05) node[seqt,midway,above=1.5pt] {note, niveau, avis};
+\draw[fl] (5.90,-6.85)--(13.60,-6.85) node[seqt,midway,above=1.5pt] {\texttt{insert(document)}};
+\draw[fl] (13.70,-7.65)--(17.50,-7.65) node[seqt,midway,above=1.5pt] {\texttt{insert\_one}};
+\draw[fl,dashed] (17.50,-8.45)--(13.70,-8.45) node[seqt,midway,above=1.5pt] {écriture confirmée};
+\draw[fl,dashed] (13.60,-9.25)--(5.90,-9.25) node[seqt,midway,above=1.5pt] {enregistré};
+\draw[fl,dashed] (5.80,-10.05)--(2.00,-10.05) node[seqt,midway,above=1.5pt] {200 : note et état};
+\draw[fl,dashed] (13.60,-11.55)--(5.90,-11.55) node[seqt,midway,above=1.5pt] {\texttt{DuplicateTransaction}};
+\draw[fl,dashed] (5.80,-12.35)--(2.00,-12.35) node[seqt,midway,above=1.5pt] {erreur 409, rien d'écrit};
+\draw[marine!60,dashed] (.15,-12.87)--(19.35,-12.87); \node[lab,anchor=north west,font=\sffamily\scriptsize\bfseries] at (.2,-12.88) {[base indisponible]};
+\draw[fl,dashed] (13.60,-13.60)--(5.90,-13.60) node[seqt,midway,above=1.5pt] {\texttt{RepositoryUnavailable}};
+\draw[fl,dashed] (5.80,-14.40)--(2.00,-14.40) node[seqt,midway,above=1.5pt] {erreur 503, pas de résultat};
+\end{tikzpicture}}
+\caption{Diagramme de séquence : noter un paiement}\label{fig:seq_score}\end{figure}

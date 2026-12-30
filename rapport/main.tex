@@ -20,7 +20,7 @@
 \usepackage{listings}
 \usepackage{float}
 \usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning,calc}
+\usetikzlibrary{arrows.meta,positioning,calc,fit,shapes.geometric,shapes.multipart}
 \usepackage[most]{tcolorbox}
 \usepackage{csquotes}
 \usepackage[hidelinks]{hyperref}
@@ -71,28 +71,48 @@
 \begin{document}
 
 % ============================================================ PAGE DE GARDE
-\begin{titlepage}
-\begin{tikzpicture}[remember picture,overlay]
-  \fill[marine] (current page.north west) rectangle ([yshift=-15.6cm]current page.north east);
-  \node[anchor=north,inner sep=0] at ([yshift=-6.1cm]current page.north) {\includegraphics[width=\paperwidth]{figures/couverture.jpg}};
-  \fill[orangef] ([yshift=-16.15cm]current page.north west) rectangle ([yshift=-16.4cm]current page.north east);
-  \node[anchor=north west,text=white,align=left,font=\sffamily] at ([xshift=2.4cm,yshift=-1.7cm]current page.north west)
-    {\large École Marocaine des Sciences de l'Ingénieur (EMSI)\\[3pt]5\textsuperscript{e} année, Ingénierie informatique, IA et Data};
-  \node[anchor=north west,text=white,align=left,font=\sffamily\bfseries] at ([xshift=2.4cm,yshift=-3.6cm]current page.north west)
-    {\fontsize{34}{38}\selectfont FraudGuard};
-  \node[anchor=north west,text width=16.5cm,align=left,font=\sffamily\bfseries\color{marine}] at ([xshift=2.4cm,yshift=-17.1cm]current page.north west)
-    {\fontsize{19}{24}\selectfont Détection de transactions financières anormales\\[4pt]
-     \normalfont\sffamily\large\color{gris}Rapport de projet de fin de module\\Développement d'applications intelligentes};
-  \node[anchor=north west,align=left,font=\sffamily] at ([xshift=2.4cm,yshift=-20.6cm]current page.north west)
-    {\textcolor{orangef}{\bfseries Réalisé par}\\[4pt]Malak Aribi (responsable)\\Oumaima Amtot\\Aicha Benabdelhanine\\Mohtada Yacour\\Badr Ilala};
-  \node[anchor=north west,align=left,font=\sffamily] at ([xshift=11.4cm,yshift=-20.6cm]current page.north west)
-    {\textcolor{orangef}{\bfseries Encadré par}\\[4pt]M. Bakkaliyedri Othman\\[12pt]\textcolor{orangef}{\bfseries Soutenu le}\\[4pt]31 décembre 2026};
-\end{tikzpicture}
+\begin{titlepage}\centering
+
+\vspace*{1.6cm}
+
+\begin{minipage}[c]{.50\linewidth}\centering\includegraphics[width=\linewidth]{figures/logo_emsi.png}\end{minipage}\hspace{1.1cm}%
+\begin{minipage}[c]{.27\linewidth}\centering\includegraphics[width=\linewidth]{figures/logo_honoris.jpg}\end{minipage}
+
+\vspace{1.9cm}
+\rule{.72\linewidth}{.5pt}\\[.55cm]
+{\LARGE\bfseries FraudGuard :\par}\vspace{.35cm}
+{\Large\bfseries Détection de Transactions Financières Anormales\par}\vspace{.3cm}
+\rule{.72\linewidth}{.5pt}
+
+\vspace{2.1cm}
+{\Large Rapport de Projet de Fin de Module\par}\vspace{.35cm}
+{\large Développement d'Applications Intelligentes\par}\vspace{.8cm}
+{\large\textsc{5ème année Ingénierie Data Science \& IA}\par}\vspace{.35cm}
+{\large Année Académique 2026/2027\par}
+
+\vspace{2.5cm}
+\begin{minipage}[t]{.42\linewidth}\centering{\large\bfseries\itshape Encadré par :}\\[8pt]\textsc{M.~BAKKALIYEDRI~Othman}\end{minipage}\hspace{.6cm}%
+\begin{minipage}[t]{.42\linewidth}\centering{\large\bfseries\itshape Réalisé par :}\\[8pt]
+\textsc{ARIBI Malak}\\\textsc{AMTOT Oumaima}\\\textsc{BENABDELHANINE Aicha}\\\textsc{YACOUR Mohtada}\\\textsc{ILALA Badr}\end{minipage}
+\vfill
 \end{titlepage}
 
 \pagenumbering{roman}
 \chapter*{Remerciements}
-Nous remercions M. Bakkaliyedri Othman, notre encadrant, pour le suivi de ce projet, ainsi que l'équipe pédagogique de l'EMSI. Nous remercions aussi le \emph{Machine Learning Group} de l'Université libre de Bruxelles, dont le jeu de données public a rendu ce travail possible.
+\addcontentsline{toc}{chapter}{Remerciements}
+Au terme de ce projet, nous tenons à remercier toutes les personnes qui ont contribué, de près ou de loin, à sa réalisation.
+
+Nous adressons d'abord nos sincères remerciements à notre encadrant, \textbf{M.~\mbox{BAKKALIYEDRI} Othman}, pour l'encadrement de ce projet et pour le sujet qu'il nous a confié. Ce sujet nous a permis de travailler sur un problème concret, depuis l'étude des données jusqu'à une application complète.
+
+Nous remercions également l'ensemble du corps professoral et l'administration de l'\textbf{École Marocaine des Sciences de l'Ingénieur}, membre du réseau Honoris United Universities. Les cours suivis pendant notre formation, en programmation, en bases de données, en intelligence artificielle et en développement d'applications, ont été la base de ce travail.
+
+Nous remercions les membres du jury pour le temps qu'ils consacrent à la lecture de ce rapport et à l'évaluation de notre projet. Leurs remarques et leurs questions nous aideront à progresser.
+
+Ce projet est aussi un travail de groupe. Nous remercions donc chaque membre de l'équipe, \textbf{Malak Aribi}, \textbf{Oumaima Amtot}, \textbf{Aicha Benabdelhanine}, \textbf{Mohtada Yacour} et \textbf{Badr Ilala}, pour son implication, sa patience et son esprit d'entraide.
+
+Notre travail repose sur des ressources partagées librement. Nous remercions le \emph{Machine Learning Group} de l'Université libre de Bruxelles : c'est ce groupe de recherche qui a rendu publiques les données de paiements utilisées pour entraîner et tester notre modèle principal. Nous remercions aussi les communautés qui développent les outils libres que nous avons utilisés, comme Python, scikit-learn, FastAPI et Streamlit.
+
+Enfin, nous exprimons notre profonde gratitude à nos familles et à nos amis. Leur soutien et leurs encouragements nous ont accompagnés tout au long de nos études.
 
 \chapter*{Résumé}
 \addcontentsline{toc}{chapter}{Résumé}
@@ -102,7 +122,9 @@ Trois familles de modèles ont été comparées : XGBoost, Random Forest et Isol
 
 \medskip\noindent\textbf{\textcolor{marine}{Mots-clés :}} détection de fraude, classes déséquilibrées, XGBoost, SHAP, FastAPI, MongoDB, Streamlit, Docker.
 
-\section*{Abstract}
+
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
 Card fraud is rare but costly: in the data we studied, 492 out of 284,807 payments are fraudulent. FraudGuard gives every payment a risk score from 0 to 100, raises an alert from 50 upwards, and leaves the final decision to a person. Among XGBoost, Random Forest and Isolation Forest, the selected XGBoost model detects 60 of the 74 frauds in the test set, with 6 false alerts among 42,647 legitimate payments. The application combines a FastAPI service, a MongoDB database and a Streamlit interface, all started with Docker Compose. Each alert comes with a SHAP explanation.
 
 \medskip\noindent\textbf{\textcolor{marine}{Keywords:}} fraud detection, imbalanced data, XGBoost, SHAP, FastAPI, MongoDB, Streamlit, Docker.
@@ -111,22 +133,59 @@ Card fraud is rare but costly: in the data we studied, 492 out of 284,807 paymen
 \listoffigures
 \listoftables
 
+\chapter*{Liste des abréviations}
+\addcontentsline{toc}{chapter}{Liste des abréviations}
+\noindent\begin{tabularx}{\linewidth}{lY}
+\lignetete\tete{Abréviation} & \tete{Signification}\\
+ACP & Analyse en composantes principales\\
+\rowcolor{marineclair}API & \emph{Application Programming Interface}, interface entre deux programmes\\
+CSV & \emph{Comma-Separated Values}, fichier de données en tableau\\
+\rowcolor{marineclair}HTTP & \emph{Hypertext Transfer Protocol}\\
+IA & Intelligence artificielle\\
+\rowcolor{marineclair}JSON & \emph{JavaScript Object Notation}\\
+PR-AUC & Aire sous la courbe précision-rappel\\
+\rowcolor{marineclair}SHAP & \emph{SHapley Additive exPlanations}\\
+SMOTE & \emph{Synthetic Minority Over-sampling Technique}\\
+\rowcolor{marineclair}ULB & Université libre de Bruxelles\\
+UML & \emph{Unified Modeling Language}\\
+\rowcolor{marineclair}XGBoost & \emph{eXtreme Gradient Boosting}\\
+\bottomrule
+\end{tabularx}
+
 \clearpage\pagenumbering{arabic}
 
 % ============================================================
 \chapter*{Introduction générale}
 \addcontentsline{toc}{chapter}{Introduction générale}
 \markboth{Introduction générale}{}
-Une banque traite chaque jour un grand nombre de paiements par carte. Relire tous ces paiements à la main est impossible. Bloquer trop de paiements normaux pose un autre problème : des clients honnêtes sont pénalisés. Il faut donc un tri automatique qui signale peu de paiements, mais les bons.
+\section*{Contexte général}
+Le paiement par carte fait partie de la vie quotidienne. Une banque traite chaque jour un grand nombre d'opérations, et presque toutes sont normales. Une très petite partie est pourtant frauduleuse : une personne utilise la carte ou les données d'une autre sans son accord. La victime, le commerçant et la banque peuvent tous en subir les conséquences.
 
-Ce projet répond à la question suivante : \textbf{comment repérer des paiements très rares et anormaux, tout en laissant à une personne les moyens de comprendre l'alerte et de décider ?}
+\section*{Problématique}
+Relire tous les paiements à la main est impossible. Bloquer trop de paiements normaux pose un autre problème : des clients honnêtes sont pénalisés. Il faut donc un tri automatique qui signale peu de paiements, mais les bons. Une note seule ne suffit pas non plus, car la personne qui vérifie doit comprendre pourquoi un paiement est signalé.
 
-Nous avons construit FraudGuard en trois temps. Nous avons d'abord étudié les données et leur déséquilibre. Nous avons ensuite comparé plusieurs modèles avec un protocole fixé à l'avance. Nous avons enfin intégré le modèle retenu dans une application complète, de l'API jusqu'à la vérification humaine.
+Ce projet répond donc à la question suivante : \textbf{comment repérer des paiements très rares et anormaux, tout en laissant à une personne les moyens de comprendre l'alerte et de décider ?}
 
-Les chapitres 1 à 5 présentent le besoin, les données et les modèles. Les chapitres 6 et 7 décrivent l'application. Les chapitres 8 et 9 traitent du second moteur, des tests et du déploiement. Le chapitre 10 présente l'organisation de l'équipe, et le chapitre 11 les limites du travail.
+\section*{Objectifs}
+\begin{itemize}
+\item Étudier des données très déséquilibrées et les préparer sans fuite d'information.
+\item Comparer trois familles de modèles avec un protocole fixé à l'avance.
+\item Expliquer chaque alerte avec les éléments qui ont le plus pesé dans la note.
+\item Construire une application complète : API, base de données et interface.
+\item Garder une trace de chaque décision humaine.
+\item Permettre de lancer le projet facilement sur un autre ordinateur.
+\end{itemize}
+
+\section*{Démarche}
+Nous avons construit FraudGuard en trois temps. Nous avons d'abord étudié les données et leur déséquilibre. Nous avons ensuite comparé plusieurs modèles, puis évalué une seule fois celui que nous avions retenu. Nous avons enfin intégré ce modèle dans une application, de l'API jusqu'à la vérification humaine.
+
+\section*{Organisation du rapport}
+Le chapitre 1 présente le besoin. Les chapitres 2 à 5 traitent des données, des modèles et des résultats. Le chapitre 6 décrit le système avec des diagrammes UML, puis le chapitre 7 présente son architecture. Le chapitre 8 montre l'interface et le chapitre 9 l'analyse de fichiers. Le chapitre 10 traite des tests et du déploiement, le chapitre 11 de l'organisation de l'équipe, et le chapitre 12 des limites et des perspectives.
 
 % ============================================================
 \chapter{Contexte et cahier des charges}
+Ce chapitre situe le projet. Il précise à qui l'application s'adresse, ce que le sujet demandait et comment nous y avons répondu.
+
 \section{Contexte}
 Le projet correspond au sujet 07 du module \enquote{Développement d'applications intelligentes} : la détection de transactions financières anormales. Il s'agit d'un projet académique. Les données utilisées sont anonymes ou simulées, et aucun paiement réel n'est traité.
 
@@ -159,6 +218,8 @@ Données anonymes ou synthétiques & Jeu ULB anonymisé et second jeu simulé\\
 
 % ============================================================
 \chapter{Étude des données}
+Avant de choisir un modèle, il faut connaître les données. Ce chapitre décrit le jeu principal, mesure son déséquilibre et cherche les variables qui distinguent les fraudes des paiements normaux.
+
 \section{Présentation du jeu de données}
 Le jeu principal est \emph{Credit Card Fraud Detection}, publié par le groupe ULB~\cite{ulb,dalpozzolo}. Il contient des paiements de porteurs de cartes européens sur deux jours de septembre 2013.
 
@@ -200,6 +261,8 @@ En moyenne, une variable considère 42,2\,\% des fraudes comme extrêmes, contre
 
 % ============================================================
 \chapter{Préparation des données}
+La qualité d'une évaluation dépend de la préparation des données. Ce chapitre explique comment nous avons séparé les paiements et évité que le modèle voie, pendant l'apprentissage, des informations du test.
+
 \section{Découpage sans fuite}
 Les données sont séparées en trois parties : 70\,\% pour l'entraînement, 15\,\% pour la validation et 15\,\% pour le test.
 
@@ -217,6 +280,10 @@ Test & 42\,721 & 74 & 0,1732\,\%\\
 
 Les lignes identiques forment un groupe, et un groupe n'est jamais partagé entre deux parties. Sans cette précaution, le modèle pourrait retrouver dans le test un paiement déjà vu, et les résultats seraient trop optimistes. Une vérification indépendante confirme qu'aucun paiement identique ne se trouve dans deux parties.
 
+\section{Vue d'ensemble de la chaîne}
+La figure~\ref{fig:chaine} résume les étapes suivies, du fichier d'origine au modèle utilisé par l'application. Le jeu de test n'intervient qu'à la fin.
+\input{uml_chaine.tex}
+
 \section{Transformations}
 \begin{itemize}
 \item \texttt{Amount}, et \texttt{Time} lorsqu'il est utilisé, sont mis à l'échelle avec \texttt{StandardScaler}.
@@ -229,6 +296,8 @@ Quatre configurations ont été préparées : avec ou sans doublons, et avec ou 
 
 % ============================================================
 \chapter{Modélisation}
+Ce chapitre présente les mesures choisies, les modèles comparés et la règle qui a permis d'en retenir un seul. Cette règle a été fixée avant d'ouvrir le jeu de test.
+
 \section{Mesures utilisées}
 Notons $VP$ les fraudes trouvées, $FP$ les fausses alertes et $FN$ les fraudes manquées.
 \[
@@ -236,7 +305,7 @@ Notons $VP$ les fraudes trouvées, $FP$ les fausses alertes et $FN$ les fraudes 
 \text{Rappel}=\frac{VP}{VP+FN}\qquad
 F_2=\frac{5\cdot\text{Précision}\cdot\text{Rappel}}{4\cdot\text{Précision}+\text{Rappel}}
 \]
-La précision dit combien d'alertes sont justifiées. Le rappel dit combien de fraudes sont trouvées. Le score $F_2$ donne plus de poids au rappel, car manquer une fraude est en général plus grave que vérifier un paiement de trop. La mesure principale est la \textbf{PR-AUC}, l'aire sous la courbe précision-rappel, adaptée aux classes rares~\cite{davis}.
+La précision dit combien d'alertes sont justifiées. Le rappel dit combien de fraudes sont trouvées. Le score $F_2$ donne plus de poids au rappel, car manquer une fraude est en général plus grave que vérifier un paiement de trop. La mesure principale est la \textbf{PR-AUC}, l'aire sous la courbe précision-rappel, adaptée aux classes rares~\cite{davis,saito}.
 
 \section{Modèles comparés}
 \begin{description}[style=nextline]
@@ -278,6 +347,8 @@ La figure~\ref{fig:seuil_validation.png} montre cet équilibre : un seuil plus h
 
 % ============================================================
 \chapter{Résultats et explication}
+Ce chapitre donne les résultats du modèle retenu sur des paiements qu'il n'avait jamais vus. Il montre ensuite comment sa sortie devient une note lisible, puis comment cette note est expliquée.
+
 \section{Résultats sur le jeu de test}
 Le test contient 42\,721 paiements jamais utilisés auparavant, dont 74 fraudes.
 
@@ -307,6 +378,9 @@ Le modèle trouve donc environ 8 fraudes sur 10, et 9 alertes sur 10 sont justif
 \includegraphics[width=.51\linewidth]{figures/pr_curve_test.png}
 \caption{Matrice de confusion et courbe précision-rappel sur le test}\end{figure}
 
+Le guide du projet présente ce résultat de façon visuelle : chaque carte est une fraude du jeu de test.
+\capture[.85]{guide_resultats.jpg}{Les 74 fraudes du test : 60 trouvées, 14 manquées}
+
 \section{De la sortie du modèle à la note de risque}
 La sortie du modèle est convertie en une note de 0 à 100. La conversion respecte l'ordre des paiements et place le seuil de décision exactement à 50.
 
@@ -332,7 +406,66 @@ SHAP~\cite{shap} mesure, pour un paiement donné, combien chaque variable a fait
 Cette explication est intégrée à l'application. Pour le paiement de démonstration noté 99, la variable \texttt{V14} pèse le plus, devant \texttt{V10} et \texttt{V12}. Cela décrit le raisonnement du modèle ; cela ne prouve pas la cause d'une fraude. De plus, \texttt{V14} étant anonyme, on sait qu'elle a compté, mais pas ce qu'elle représente.
 
 % ============================================================
+\chapter{Modélisation UML}
+Ce chapitre décrit FraudGuard avec le langage UML~\cite{uml}. Les diagrammes ont été établis à partir du code du projet : ils reprennent les noms réels des classes, des méthodes et des routes, en gardant seulement les éléments utiles à la lecture.
+
+\section{Diagramme de cas d'utilisation}
+Trois acteurs utilisent le système. La \textbf{personne qui vérifie} consulte les résultats et traite les alertes. Le \textbf{système émetteur} envoie les paiements à l'API ; dans ce projet, il est simulé par un script. L'\textbf{équipe technique} entraîne les modèles et lance l'application.
+\input{uml_usecase.tex}
+
+\clearpage
+\section{Description du cas principal}
+Le cas \enquote{Vérifier une alerte} est le plus important, car il réunit l'avis du modèle et la décision humaine.
+\begin{table}[H]\centering\small
+\caption{Description du cas \enquote{Vérifier une alerte}}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{3.6cm}Y}
+\lignetete\tete{Élément} & \tete{Description}\\
+Acteur & Personne qui vérifie les paiements\\
+\rowcolor{marineclair}Condition de départ & Au moins une alerte est en attente\\
+Déroulement normal & 1. Elle ouvre la page \enquote{Alertes à vérifier}.\newline 2. Elle choisit une alerte et lit sa note.\newline 3. Elle lit les éléments qui ont le plus pesé.\newline 4. Elle écrit une raison.\newline 5. Elle confirme la fraude ou signale une fausse alerte.\\
+\rowcolor{marineclair}Raison trop courte & La décision est refusée : cinq caractères au minimum sont demandés.\\
+Alerte déjà traitée & La décision est refusée et la première décision est conservée.\\
+\rowcolor{marineclair}Base indisponible & Un message d'erreur s'affiche et rien n'est enregistré.\\
+Résultat & La décision, sa raison, son auteur et sa date sont dans l'historique.\\
+\bottomrule
+\end{tabularx}\end{table}
+
+\clearpage
+\section{Diagrammes de classes}
+Le premier diagramme montre les services. \texttt{FraudPredictor} calcule les notes à partir du modèle et de \texttt{RiskConfig}, qui fixe la conversion de 0 à 100. L'accès à la base passe par l'interface \texttt{TransactionRepository}. Grâce à elle, les tests peuvent remplacer MongoDB par une base simulée.
+\input{uml_classes.tex}
+Le second diagramme montre les données échangées. Le résultat du modèle et l'état de la vérification sont deux objets distincts : une décision humaine ne modifie donc jamais l'avis du modèle.
+\input{uml_classes_data.tex}
+
+\clearpage
+\section{Diagrammes de séquence}
+\subsection{Noter un paiement}
+L'API contrôle les champs, demande une note au modèle, puis enregistre le paiement. Elle répond seulement quand MongoDB a confirmé l'écriture.
+\input{uml_seq_score.tex}
+\clearpage
+\subsection{Expliquer et vérifier une alerte}
+L'explication est calculée au moment où la fiche est ouverte. Le numéro de version envoyé avec la décision évite que deux personnes traitent la même alerte.
+\input{uml_seq_review.tex}
+\clearpage
+\subsection{Analyser un fichier}
+L'analyse passe par le second moteur. Les résultats sont enregistrés dans des fichiers, séparément des paiements de MongoDB.
+\input{uml_seq_file.tex}
+
+\clearpage
+\section{Diagramme d'activité}
+Ce diagramme suit un paiement, de sa réception à la décision finale. Les cas de refus et de panne sont représentés à droite.
+\input{uml_activite.tex}
+
+\clearpage
+\section{Diagramme de composants}
+Chaque composant correspond à un dossier du projet. L'interface ne connaît que l'API, et le code qui accède à MongoDB est regroupé dans un seul composant.
+\input{uml_composants.tex}
+Le diagramme d'états d'une alerte est présenté avec la base de données, et le diagramme de déploiement avec Docker.
+
+% ============================================================
 \chapter{Conception de l'application}
+Ce chapitre décrit la construction de l'application : ses blocs, le trajet d'un paiement, les routes de l'API et la forme des données enregistrées.
+
 \section{Architecture générale}
 \begin{figure}[H]\centering
 \begin{tikzpicture}[node distance=1.2cm and 1.75cm]
@@ -379,9 +512,14 @@ Trois comportements ont été choisis volontairement :
 \item un identifiant déjà utilisé est refusé, grâce à un index unique dans MongoDB ;
 \item dans un lot, un doublon n'empêche pas les autres paiements d'être traités, mais une ligne mal formée fait refuser tout le lot.
 \end{itemize}
+La documentation de l'API est générée automatiquement. Elle permet d'essayer chaque route depuis le navigateur.
+\capture[.9]{api_routes.jpg}{Documentation de l'API : les routes demandées}
+\capture[.82]{api_alertes.jpg}{Réponse de la route \texttt{GET /alerts}}
+
 
 \section{La base de données}
-Chaque paiement est un document MongoDB. Il contient les données reçues, le résultat du modèle, l'état de la vérification et l'historique des décisions. L'avis du modèle n'est jamais modifié par une décision humaine : les deux informations restent séparées.
+Chaque paiement est un document MongoDB. Il contient les données reçues, le résultat du modèle, l'état de la vérification et l'historique des décisions. L'avis du modèle n'est jamais modifié par une décision humaine : les deux informations restent séparées. La figure~\ref{fig:document} montre les parties d'un document.
+\input{uml_document.tex}
 
 \begin{figure}[H]\centering
 \begin{tikzpicture}[node distance=1.1cm and 2.6cm]
@@ -398,11 +536,11 @@ Une décision finale ne peut pas être écrasée. Un numéro de version évite a
 \caption{Technologies utilisées}
 \begin{tabularx}{\linewidth}{lY}
 \lignetete\tete{Domaine} & \tete{Outils}\\
-Données et modèles & Python, pandas, scikit-learn, XGBoost, imbalanced-learn\\
-\rowcolor{marineclair}Suivi et explication & MLflow, SHAP\\
-API et base & FastAPI, Pydantic, MongoDB\\
-\rowcolor{marineclair}Interface & Streamlit, Plotly\\
-Qualité et déploiement & pytest, Docker Compose, Git\\
+Données et modèles & Python, pandas~\cite{pandas}, scikit-learn~\cite{sklearn}, XGBoost~\cite{xgboost}, imbalanced-learn~\cite{imblearn}\\
+\rowcolor{marineclair}Suivi et explication & MLflow~\cite{mlflow}, SHAP~\cite{shap,treeshap}\\
+API et base & FastAPI~\cite{fastapi}, Pydantic, MongoDB~\cite{mongodb}\\
+\rowcolor{marineclair}Interface & Streamlit~\cite{streamlit}, Plotly\\
+Qualité et déploiement & pytest~\cite{pytest}, Docker Compose~\cite{docker}, Git\\
 \bottomrule
 \end{tabularx}\end{table}
 
@@ -419,6 +557,9 @@ Chaque point est un paiement. Plus il est à droite, plus il ressemble à une fr
 \capture[.95]{ui_dashboard.jpg}{Tableau de bord : vue principale}
 Des graphiques complètent cette vue : avis du modèle, activité, décisions, niveaux de risque et répartition des notes.
 \capture[.8]{ui_graphiques.jpg}{Tableau de bord : graphiques}
+En bas de la page, un tableau liste les derniers paiements. On peut en choisir un pour comprendre sa note.
+\capture[.88]{ui_paiements.jpg}{Tableau de bord : derniers paiements}
+
 
 \section{Alertes à vérifier}
 La fiche présente la note, le montant et les cinq variables qui ont le plus pesé. La personne écrit une raison, puis confirme la fraude ou signale une fausse alerte.
@@ -426,6 +567,7 @@ La fiche présente la note, le montant et les cinq variables qui ont le plus pes
 
 \section{Historique}
 Toutes les décisions sont conservées avec leur raison, leur auteur et leur date.
+\capture[.88]{ui_historique_liste.jpg}{Historique des paiements, avec ses filtres}
 \capture[.95]{ui_historique.jpg}{Historique des décisions humaines}
 
 \section{Guide intégré}
@@ -434,6 +576,8 @@ Un guide du projet est accessible depuis toutes les pages, même sans connexion 
 
 % ============================================================
 \chapter{Analyse de fichiers et second moteur}
+L'application peut aussi traiter un fichier entier. Ce chapitre explique pourquoi un second modèle était nécessaire, donne ses résultats et montre le parcours de l'utilisateur.
+
 \section{Pourquoi un second modèle ?}
 Le premier modèle exige les variables anonymes \texttt{V1} à \texttt{V28}, qu'un fichier de paiements ordinaire ne contient pas. Un second modèle a donc été entraîné sur des paiements \textbf{simulés} avec des champs lisibles : date, commerçant, catégorie, montant, lieu, etc.~\cite{sparkov}. Les deux moteurs sont totalement séparés.
 
@@ -464,21 +608,32 @@ Sur les 555\,719 paiements de test, le modèle trouve 1\,715 fraudes sur 2\,145,
 
 \section{Parcours dans l'application}
 La page \enquote{Analyser un fichier} comporte trois étapes : choisir le fichier, lancer l'analyse, vérifier les alertes.
+\capture[.82]{ui_import.jpg}{Choix du fichier à analyser}
+
 \capture[.8]{ui_fichier.jpg}{Résultat de l'analyse d'un fichier de 60 paiements}
 Le modèle ne prédit une fraude qu'à partir d'une note d'environ 91. Les paiements à risque élevé sont pourtant ajoutés à la liste de vérification. Dans l'exemple, 13 fraudes sont prédites, mais 15 paiements sont à vérifier. Les deux paiements ajoutés sont de vraies fraudes : la vérification humaine permet de les rattraper.
 \capture[.8]{ui_fichier_alerte.jpg}{Fraude non conclue par le modèle, mais proposée à la vérification}
 
 % ============================================================
 \chapter{Tests et déploiement}
+Un modèle correct ne suffit pas : l'application doit fonctionner de façon fiable et pouvoir être lancée ailleurs. Ce chapitre présente les tests automatiques et l'installation avec Docker.
+
 \section{Tests automatiques}
 Le projet compte plus de 460 fonctions de test, exécutées avec \texttt{pytest}. Elles couvrent la préparation des données, l'absence de fuite entre les parties, les modèles, l'API, les cas de panne de la base, les décisions humaines, l'import de fichiers et l'interface.
 \begin{lstlisting}
 python -m pytest tests/
 \end{lstlisting}
+Par exemple, les 11 tests des trois routes demandées dans le sujet réussissent :
+\begin{lstlisting}
+python -m pytest tests/test_scoring_routes.py
+...........   [100%]
+11 passed
+\end{lstlisting}
 Les tests qui utilisent MongoDB emploient une base séparée, pour ne jamais toucher aux données de l'application.
 
 \section{Déploiement avec Docker}
-Trois conteneurs sont lancés ensemble : \texttt{mongo}, \texttt{api} et \texttt{ui}. L'API attend que la base soit prête, et l'interface attend que l'API le soit.
+Trois conteneurs sont lancés ensemble : \texttt{mongo}, \texttt{api} et \texttt{ui}. L'API attend que la base soit prête, et l'interface attend que l'API le soit. La figure~\ref{fig:deploiement} montre l'installation complète.
+\input{uml_deploiement.tex}
 \begin{lstlisting}
 docker compose up -d --build
 docker compose ps
@@ -490,9 +645,13 @@ fraudguard-mongo-1   mongo   Up 29 seconds (healthy)   27017/tcp
 fraudguard-ui-1      ui      Up 7 seconds              127.0.0.1:8501->8501/tcp
 \end{lstlisting}
 Les données sont gardées dans des volumes : elles restent disponibles après un redémarrage. Les ports ne sont ouverts que sur l'ordinateur local.
+\capture[.88]{docker.jpg}{Les trois conteneurs dans Docker Desktop}
+
 
 % ============================================================
 \chapter{Organisation de l'équipe}
+Ce chapitre présente la répartition des tâches, l'utilisation de Git et les principales étapes du développement.
+
 \section{Répartition des tâches}
 \begin{table}[H]\centering\small
 \caption{Tâches et branches de chaque membre}
@@ -509,6 +668,8 @@ Mohtada Yacour & API et base de données & \href{https://github.com/ARIBI-MALAK/
 \section{Travail avec Git}
 Chaque membre dispose d'une branche. Le travail terminé est fusionné dans \texttt{main}, qui contient la version présentée. Toutes les branches sont visibles à l'adresse suivante :\\
 \url{https://github.com/ARIBI-MALAK/fraudguard/branches/all}
+\capture{github_branches.jpg}{Branches du projet sur GitHub}
+
 \capture[.92]{ui_guide_equipe.jpg}{Accès aux branches depuis le guide du projet}
 
 \section{Étapes du développement}
@@ -525,6 +686,8 @@ Le 13 & Analyse de fichiers et second moteur\\
 
 % ============================================================
 \chapter{Limites et perspectives}
+Montrer les limites d'un outil fait partie de son évaluation. Ce chapitre décrit ce que FraudGuard ne sait pas faire, puis les améliorations possibles.
+
 \section{Limites}
 \begin{itemize}
 \item \textbf{Fraudes manquées.} Environ 2 fraudes sur 10 ne sont pas détectées.
@@ -536,7 +699,7 @@ Le 13 & Analyse de fichiers et second moteur\\
 \item \textbf{Sécurité.} Le prototype n'a pas d'authentification. Il ne doit pas être exposé sur Internet.
 \end{itemize}
 
-\section{Perspectives}
+\clearpage\section{Perspectives}
 \begin{itemize}
 \item Ajouter des comptes et des rôles.
 \item Réentraîner le modèle avec les décisions humaines.
@@ -550,9 +713,13 @@ Le 13 & Analyse de fichiers et second moteur\\
 \markboth{Conclusion générale}{}
 FraudGuard montre qu'il est possible de repérer la plupart des paiements frauduleux dans des données très déséquilibrées, avec peu de fausses alertes. Le modèle retenu trouve 60 fraudes sur 74 dans le test et ne signale à tort que 6 paiements normaux.
 
+Ce résultat a été obtenu avec un protocole strict : les paiements identiques sont restés du même côté, la règle de choix a été fixée avant le test, et le test n'a servi qu'une fois. Les intervalles de confiance rappellent toutefois que 74 fraudes restent un petit nombre.
+
 Le projet ne s'arrête pas au modèle. Une note n'est utile que si une personne peut la comprendre et agir. C'est pourquoi nous avons construit une chaîne complète : une API, une base de données, une interface claire, une explication pour chaque alerte et une trace de chaque décision.
 
 La principale leçon est une leçon de méthode. Séparer correctement les données, fixer la règle de choix avant le test et montrer les erreurs du modèle donnent des résultats plus modestes, mais plus dignes de confiance.
+
+Ce travail nous a aussi permis de relier plusieurs domaines étudiés séparément : l'analyse de données, l'apprentissage automatique, le développement d'une API, les bases de données, l'interface et le déploiement. La suite la plus utile serait de réentraîner le modèle avec les décisions humaines et d'ajouter une gestion des comptes, afin de rapprocher ce prototype d'un usage réel.
 
 % ============================================================
 \begin{thebibliography}{99}
@@ -566,6 +733,18 @@ La principale leçon est une leçon de méthode. Séparer correctement les donn�
 \bibitem{smote} N. V. Chawla, K. W. Bowyer, L. O. Hall, W. P. Kegelmeyer. \emph{SMOTE: Synthetic Minority Over-sampling Technique}. Journal of Artificial Intelligence Research, 16, 321--357, 2002.
 \bibitem{shap} S. M. Lundberg, S.-I. Lee. \emph{A Unified Approach to Interpreting Model Predictions}. NeurIPS, 2017.
 \bibitem{sparkov} K. Shenoy (kartik2112). \emph{Credit Card Transactions Fraud Detection Dataset}. Kaggle. \url{https://www.kaggle.com/datasets/kartik2112/fraud-detection}
+\bibitem{saito} T. Saito, M. Rehmsmeier. \emph{The Precision-Recall Plot Is More Informative than the ROC Plot When Evaluating Binary Classifiers on Imbalanced Datasets}. PLOS ONE, 10(3), e0118432, 2015.
+\bibitem{treeshap} S. M. Lundberg et al. \emph{From Local Explanations to Global Understanding with Explainable AI for Trees}. Nature Machine Intelligence, 2, 56--67, 2020.
+\bibitem{sklearn} F. Pedregosa et al. \emph{Scikit-learn: Machine Learning in Python}. Journal of Machine Learning Research, 12, 2825--2830, 2011.
+\bibitem{imblearn} G. Lemaître, F. Nogueira, C. K. Aridas. \emph{Imbalanced-learn: A Python Toolbox to Tackle the Curse of Imbalanced Datasets in Machine Learning}. Journal of Machine Learning Research, 18(17), 1--5, 2017.
+\bibitem{pandas} W. McKinney. \emph{Data Structures for Statistical Computing in Python}. Proceedings of the 9th Python in Science Conference, 2010.
+\bibitem{uml} Object Management Group. \emph{Unified Modeling Language}, version 2.5.1, 2017. \url{https://www.omg.org/spec/UML/}
+\bibitem{fastapi} FastAPI. Documentation officielle. \url{https://fastapi.tiangolo.com/}
+\bibitem{streamlit} Streamlit. Documentation officielle. \url{https://docs.streamlit.io/}
+\bibitem{mongodb} MongoDB. Documentation officielle. \url{https://www.mongodb.com/docs/}
+\bibitem{docker} Docker. Documentation officielle. \url{https://docs.docker.com/}
+\bibitem{mlflow} MLflow. Documentation officielle. \url{https://mlflow.org/docs/latest/}
+\bibitem{pytest} pytest. Documentation officielle. \url{https://docs.pytest.org/}
 \end{thebibliography}
 
 \appendix
@@ -590,6 +769,18 @@ http://127.0.0.1:8501 & Application\\
 http://127.0.0.1:8000/docs & Documentation de l'API\\
 \bottomrule
 \end{tabularx}\end{table}
+
+\chapter{Captures du guide du projet}
+Le guide présente le projet en mots simples. Il est disponible en ligne (\url{https://aribi-malak.github.io/fraudguard/}) et dans l'application. Cette annexe en montre les sections qui ne figurent pas dans les chapitres précédents.
+\capture[.9]{g_idee.jpg}{Guide : l'idée}
+\capture[.9]{g_trajet.jpg}{Guide : le trajet d'un paiement}
+\capture[.85]{g_ecran1.jpg}{Guide : le tableau de bord}
+\capture[.85]{g_ecran2.jpg}{Guide : les alertes à vérifier}
+\capture[.85]{g_ecran3.jpg}{Guide : l'analyse d'un fichier}
+\capture[.85]{modeles.jpg}{Guide : la comparaison des modèles}
+\capture[.85]{guide_limites.jpg}{Guide : les limites}
+\capture[.85]{g_technique.jpg}{Guide : la construction de l'application}
+\capture[.85]{g_lancer.jpg}{Guide : le lancement du projet}
 
 \chapter{Lexique}
 \begin{description}[style=nextline]

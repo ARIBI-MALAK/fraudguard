@@ -1,0 +1,13 @@
+\begin{figure}[H]\centering\resizebox{.96\linewidth}{!}{\begin{tikzpicture}[uml/.style={rectangle split,rectangle split parts=3,draw=marine,rectangle split part fill={marineclair,white,white},font=\sffamily\scriptsize,inner sep=4pt},her/.style={-{Triangle[open,length=3mm,width=3mm]},draw=marine,thick},imp/.style={her,dashed},use/.style={-{Stealth},draw=marine,dashed},comp/.style={{Diamond[length=3mm,width=1.8mm]}-,draw=marine,thick}]
+\node[uml,text width=4.4cm] (t) at (0,0) {\centering {\itshape\guillemotleft collection\guillemotright}\\\textbf{\texttt{transactions}}\nodepart{two}\raggedright \texttt{transaction\_id  (unique)}\\\texttt{request\_id}\\\texttt{created\_at}\\\texttt{source}\nodepart{three}\raggedright ~};
+\node[uml,text width=4.2cm] (a) at (7,2.6) {\centering \textbf{\texttt{transaction}}\nodepart{two}\raggedright \texttt{V1 ... V28}\\\texttt{Amount}\nodepart{three}\raggedright ~};
+\node[uml,text width=4.4cm] (r) at (7,.3) {\centering \textbf{\texttt{result}}\nodepart{two}\raggedright \texttt{prediction, risk\_score}\\\texttt{risk\_level, model\_score}\\\texttt{decision\_threshold}\nodepart{three}\raggedright ~};
+\node[uml,text width=4.2cm] (v) at (7,-2.1) {\centering \textbf{\texttt{review}}\nodepart{two}\raggedright \texttt{status, comment}\\\texttt{reviewer\_id, version}\nodepart{three}\raggedright ~};
+\node[uml,text width=4.4cm] (h) at (13.4,-2.1) {\centering \textbf{\texttt{review\_history [ ]}}\nodepart{two}\raggedright \texttt{from\_status, to\_status}\\\texttt{comment, at, version}\nodepart{three}\raggedright ~};
+\node[uml,text width=3.6cm] (m) at (13.4,.6) {\centering \textbf{\texttt{model}}\nodepart{two}\raggedright \texttt{name}\\\texttt{version}\nodepart{three}\raggedright ~};
+\draw[comp] (t.east) -- (a.west);
+\draw[comp] (t.east) -- (r.west);
+\draw[comp] (t.east) -- (v.west);
+\draw[comp](t.south)--++(0,-2.4)-|(h.south);
+\draw[comp](t.north)--++(0,2.6)-|(m.north);
+\end{tikzpicture}}\caption{Structure d'un document dans MongoDB}\label{fig:document}\end{figure}

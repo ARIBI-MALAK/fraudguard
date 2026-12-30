@@ -1,0 +1,17 @@
+\begin{figure}[H]\centering\resizebox{\linewidth}{!}{\begin{tikzpicture}[uml/.style={rectangle split,rectangle split parts=3,draw=marine,rectangle split part fill={marineclair,white,white},font=\sffamily\scriptsize,inner sep=4pt},her/.style={-{Triangle[open,length=3mm,width=3mm]},draw=marine,thick},imp/.style={her,dashed},use/.style={-{Stealth},draw=marine,dashed},comp/.style={{Diamond[length=3mm,width=1.8mm]}-,draw=marine,thick}]
+\node[uml,text width=4.2cm] (cli) at (0,0) {\centering \textbf{\texttt{ApiClient}}\nodepart{two}\raggedright \texttt{base\_url}\\\texttt{timeout}\nodepart{three}\raggedright \texttt{list\_transactions()}\\\texttt{get\_explanation()}\\\texttt{submit\_review()}\\\texttt{upload\_dataset()}};
+\node[uml,text width=4.2cm] (api) at (7,0) {\centering {\itshape\guillemotleft module\guillemotright}\\\textbf{\texttt{Routes de l'API}}\nodepart{two}\raggedright ~\nodepart{three}\raggedright \texttt{predict()}\\\texttt{score\_batch()}\\\texttt{explain\_transaction()}\\\texttt{submit\_review()}};
+\node[uml,text width=4.6cm] (repo) at (14,0) {\centering {\itshape\guillemotleft interface\guillemotright}\\\textbf{\texttt{TransactionRepository}}\nodepart{two}\raggedright \texttt{database\_name}\nodepart{three}\raggedright \texttt{ping(), close()}\\\texttt{insert()}\\\texttt{get\_by\_id()}\\\texttt{list\_transactions()}\\\texttt{submit\_review()}\\\texttt{stats\_operational()}};
+\node[uml,text width=4.2cm] (risk) at (0,-5.4) {\centering \textbf{\texttt{RiskConfig}}\nodepart{two}\raggedright \texttt{score\_min, score\_max}\\\texttt{threshold}\\\texttt{level\_bounds}\nodepart{three}\raggedright \texttt{anchors()}\\\texttt{to\_dict()}\\\texttt{from\_dict()}};
+\node[uml,text width=4.2cm] (pred) at (7,-5.4) {\centering \textbf{\texttt{FraudPredictor}}\nodepart{two}\raggedright \texttt{pipeline}\\\texttt{feature\_names}\\\texttt{threshold}\\\texttt{risk\_config}\\\texttt{model\_version}\nodepart{three}\raggedright \texttt{load()}\\\texttt{score()}\\\texttt{predict()}};
+\node[uml,text width=4.9cm] (mongo) at (14,-5.4) {\centering \textbf{\texttt{MongoTransactionRepository}}\nodepart{two}\raggedright ~\nodepart{three}\raggedright \texttt{ensure\_indexes()}\\\texttt{insert()}\\\texttt{submit\_review()}};
+\node[uml,text width=4.6cm] (shap) at (7,-9.6) {\centering \textbf{\texttt{TreeContributionExplainer}}\nodepart{two}\raggedright ~\nodepart{three}\raggedright \texttt{top\_contributions(k)}};
+\node[uml,text width=4.6cm] (q) at (14,-9.6) {\centering \textbf{\texttt{TransactionQuery}}\nodepart{two}\raggedright \texttt{prediction, risk\_level}\\\texttt{review\_status}\\\texttt{sort, limit, offset}\nodepart{three}\raggedright \texttt{mongo\_filter()}};
+\draw[use] (cli) -- (api) node[lab,midway,above]{HTTP};
+\draw[use] (api) -- (pred) node[lab,midway,right]{utilise};
+\draw[use] (api) -- (repo) node[lab,midway,above]{utilise};
+\draw[imp] (mongo) -- (repo) node[lab,midway,right]{réalise};
+\draw[comp] (pred) -- (risk) node[lab,midway,above]{1};
+\draw[use] (pred) -- (shap) node[lab,midway,right]{crée si besoin};
+\draw[use] (mongo) -- (q) node[lab,midway,right]{lit le filtre};
+\end{tikzpicture}}\caption{Diagramme de classes : principaux services}\label{fig:classes}\end{figure}

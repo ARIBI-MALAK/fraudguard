@@ -1,0 +1,13 @@
+\begin{figure}[H]\centering\resizebox{\linewidth}{!}{\begin{tikzpicture}[uml/.style={rectangle split,rectangle split parts=3,draw=marine,rectangle split part fill={marineclair,white,white},font=\sffamily\scriptsize,inner sep=4pt},her/.style={-{Triangle[open,length=3mm,width=3mm]},draw=marine,thick},imp/.style={her,dashed},use/.style={-{Stealth},draw=marine,dashed},comp/.style={{Diamond[length=3mm,width=1.8mm]}-,draw=marine,thick}]
+\node[uml,text width=4.2cm] (sum) at (0,0) {\centering \textbf{\texttt{TransactionSummary}}\nodepart{two}\raggedright \texttt{transaction\_id}\\\texttt{request\_id}\\\texttt{created\_at}\\\texttt{amount}\nodepart{three}\raggedright ~};
+\node[uml,text width=5.0cm] (det) at (0,-4.6) {\centering \textbf{\texttt{TransactionDetail}}\nodepart{two}\raggedright \texttt{transaction : V1 à V28, Amount}\nodepart{three}\raggedright ~};
+\node[uml,text width=4.2cm] (res) at (7,1.3) {\centering \textbf{\texttt{PublicResult}}\nodepart{two}\raggedright \texttt{prediction}\\\texttt{fraud\_prediction}\\\texttt{risk\_score : 0 à 100}\\\texttt{risk\_level}\\\texttt{scored\_at}\nodepart{three}\raggedright ~};
+\node[uml,text width=4.2cm] (rev) at (7,-2.3) {\centering \textbf{\texttt{ReviewInfo}}\nodepart{two}\raggedright \texttt{status}\\\texttt{comment}\\\texttt{reviewer\_id}\\\texttt{reviewed\_at}\\\texttt{version}\nodepart{three}\raggedright ~};
+\node[uml,text width=4.2cm] (his) at (7,-5.8) {\centering \textbf{\texttt{ReviewHistoryEntry}}\nodepart{two}\raggedright \texttt{from\_status, to\_status}\\\texttt{comment}\\\texttt{reviewer\_id}\\\texttt{at, version}\nodepart{three}\raggedright ~};
+\node[uml,text width=4.2cm] (dec) at (13.6,-2.3) {\centering \textbf{\texttt{ReviewDecisionIn}}\nodepart{two}\raggedright \texttt{status}\\\texttt{comment}\\\texttt{reviewer\_id}\\\texttt{expected\_version}\nodepart{three}\raggedright ~};
+\draw[her] (det) -- (sum);
+\draw[comp] (sum.east) -- (res.west) node[lab,midway,above]{1};
+\draw[comp] (sum.east) -- (rev.west) node[lab,midway,below]{1};
+\draw[comp] (det.east) -- (his.west) node[lab,midway,above]{0..*};
+\draw[use] (dec) -- (rev) node[lab,midway,above]{met à jour};
+\end{tikzpicture}}\caption{Diagramme de classes : données d'un paiement}\label{fig:classes_data}\end{figure}

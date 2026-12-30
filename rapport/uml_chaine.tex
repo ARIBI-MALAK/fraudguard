@@ -1,0 +1,5 @@
+\begin{figure}[H]\centering\resizebox{\linewidth}{!}{\begin{tikzpicture}[uml/.style={rectangle split,rectangle split parts=3,draw=marine,rectangle split part fill={marineclair,white,white},font=\sffamily\scriptsize,inner sep=4pt},her/.style={-{Triangle[open,length=3mm,width=3mm]},draw=marine,thick},imp/.style={her,dashed},use/.style={-{Stealth},draw=marine,dashed},comp/.style={{Diamond[length=3mm,width=1.8mm]}-,draw=marine,thick}]
+\node[bloc](a) at (0,0){Données brutes\\284\,807 paiements}; \node[bloc](b) at (4.2,0){Contrôle\\de qualité}; \node[bloc](c) at (8.2,0){Découpage\\70 / 15 / 15}; \node[bloc](d) at (12.4,0){Mise à l'échelle\\(entraînement seul)};
+\node[bloc](e) at (12.4,-2.2){56 essais\\suivis avec MLflow}; \node[bloc](f) at (8.2,-2.2){Choix sur\\la validation}; \node[bloc](g) at (4.2,-2.2){Test final\\une seule fois}; \node[chaud](h) at (0,-2.2){Modèle utilisé\\par l'API};
+\draw[fl](a)--(b);\draw[fl](b)--(c);\draw[fl](c)--(d);\draw[fl](d)--(e);\draw[fl](e)--(f);\draw[fl](f)--(g);\draw[fl](g)--(h);
+\end{tikzpicture}}\caption{Chaîne de traitement, des données au modèle}\label{fig:chaine}\end{figure}

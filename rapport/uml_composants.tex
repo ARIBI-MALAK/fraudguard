@@ -1,0 +1,8 @@
+\begin{figure}[H]\centering\resizebox{\linewidth}{!}{\begin{tikzpicture}[uml/.style={rectangle split,rectangle split parts=3,draw=marine,rectangle split part fill={marineclair,white,white},font=\sffamily\scriptsize,inner sep=4pt},her/.style={-{Triangle[open,length=3mm,width=3mm]},draw=marine,thick},imp/.style={her,dashed},use/.style={-{Stealth},draw=marine,dashed},comp/.style={{Diamond[length=3mm,width=1.8mm]}-,draw=marine,thick}]
+\tikzset{co/.style={bloc,minimum width=3.4cm,minimum height=1cm},gr/.style={draw=marine,dashed,rounded corners=4pt}}
+\node[co](v) at (0,0){Pages\\\texttt{app/views}}; \node[co](k) at (0,-2){Client HTTP\\\texttt{app/client}};\node[gr,fit=(v)(k),inner sep=9pt,label={[font=\sffamily\bfseries,color=marine]above:Interface}](G1){};
+\node[co](r) at (6,0){Routes\\\texttt{api/routes}}; \node[co](sc) at (6,-2){Contrôle des champs\\\texttt{api/schemas.py}};\node[gr,fit=(r)(sc),inner sep=9pt,label={[font=\sffamily\bfseries,color=marine]above:API}](G2){};
+\node[co](p) at (12.4,1.2){Prédiction et note\\\texttt{src/prediction}}; \node[co](h) at (12.4,-.3){Explication\\\texttt{src/explainability}}; \node[co](x) at (12.4,-1.8){Second moteur\\\texttt{src/external\_fraud}};\node[gr,fit=(p)(h)(x),inner sep=9pt,label={[font=\sffamily\bfseries,color=marine]above:Modèles}](G3){};
+\node[co](d) at (6,-5){Accès aux données\\\texttt{database}}; \node[chaud,minimum width=3cm](m) at (12.4,-5){MongoDB};
+\draw[fl](v)--(k);\draw[fl](k.east)--node[lab,above]{HTTP}(G2.west|-k);\draw[fl](r)--(sc);\draw[fl](G2.east|-h)--(G3.west|-h);\draw[fl](G2)--(d);\draw[fl](d)--(m);
+\end{tikzpicture}}\caption{Diagramme de composants}\label{fig:composants}\end{figure}

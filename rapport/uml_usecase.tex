@@ -1,0 +1,32 @@
+\begin{figure}[H]\centering\resizebox{\linewidth}{!}{\begin{tikzpicture}[uml/.style={rectangle split,rectangle split parts=3,draw=marine,rectangle split part fill={marineclair,white,white},font=\sffamily\scriptsize,inner sep=4pt},her/.style={-{Triangle[open,length=3mm,width=3mm]},draw=marine,thick},imp/.style={her,dashed},use/.style={-{Stealth},draw=marine,dashed},comp/.style={{Diamond[length=3mm,width=1.8mm]}-,draw=marine,thick}]
+\draw[marine,thick,rounded corners=3pt] (2.1,1.1) rectangle (14.1,-11.1); \node[font=\sffamily\bfseries,color=marine] at (8.1,.75) {FraudGuard};
+\draw[marine,thick] (0,-3.4) circle (.22) ++(0,-.22)--++(0,-.6) coordinate(cp) --++(-.28,-.42) (cp)--++(.28,-.42) (0,-3.4)++(-.35,-.42)--++(.7,0); \node[font=\sffamily\footnotesize\bfseries,align=center,anchor=north] at (0,-4.75) {Personne\\qui vérifie}; \coordinate (p) at (0,-3.85);
+\draw[marine,thick] (16.3,-0.9) circle (.22) ++(0,-.22)--++(0,-.6) coordinate(ce) --++(-.28,-.42) (ce)--++(.28,-.42) (16.3,-0.9)++(-.35,-.42)--++(.7,0); \node[font=\sffamily\footnotesize\bfseries,align=center,anchor=north] at (16.3,-2.25) {Système\\émetteur}; \coordinate (e) at (16.3,-1.35);
+\draw[marine,thick] (16.3,-7.4) circle (.22) ++(0,-.22)--++(0,-.6) coordinate(ct) --++(-.28,-.42) (ct)--++(.28,-.42) (16.3,-7.4)++(-.35,-.42)--++(.7,0); \node[font=\sffamily\footnotesize\bfseries,align=center,anchor=north] at (16.3,-8.75) {Équipe\\technique}; \coordinate (t) at (16.3,-7.8500000000000005);
+\node[ellipse,draw=marine,fill=marineclair,align=center,font=\sffamily\footnotesize,minimum width=3.7cm,minimum height=1.05cm,inner sep=2pt] (u1) at (4.6,-0.4) {Consulter le\\tableau de bord};
+\node[ellipse,draw=marine,fill=marineclair,align=center,font=\sffamily\footnotesize,minimum width=3.7cm,minimum height=1.05cm,inner sep=2pt] (u2) at (4.6,-2.1) {Consulter\\l'historique};
+\node[ellipse,draw=marine,fill=marineclair,align=center,font=\sffamily\footnotesize,minimum width=3.7cm,minimum height=1.05cm,inner sep=2pt] (u3) at (4.6,-4.2) {Vérifier une alerte};
+\node[ellipse,draw=marine,fill=marineclair,align=center,font=\sffamily\footnotesize,minimum width=3.7cm,minimum height=1.05cm,inner sep=2pt] (u4) at (4.6,-7.1) {Analyser un fichier};
+\node[ellipse,draw=marine,fill=marineclair,align=center,font=\sffamily\footnotesize,minimum width=3.7cm,minimum height=1.05cm,inner sep=2pt] (u5) at (4.6,-9.9) {Lire le guide};
+\node[ellipse,draw=marine,fill=marineclair,align=center,font=\sffamily\footnotesize,minimum width=3.7cm,minimum height=1.05cm,inner sep=2pt] (i1) at (10.3,-3.3) {Voir l'explication\\de la note};
+\node[ellipse,draw=marine,fill=marineclair,align=center,font=\sffamily\footnotesize,minimum width=3.7cm,minimum height=1.05cm,inner sep=2pt] (i2) at (10.3,-4.8) {Écrire une raison};
+\node[ellipse,draw=marine,fill=marineclair,align=center,font=\sffamily\footnotesize,minimum width=3.7cm,minimum height=1.05cm,inner sep=2pt] (i3) at (10.3,-6.3) {Importer un CSV};
+\node[ellipse,draw=marine,fill=marineclair,align=center,font=\sffamily\footnotesize,minimum width=3.7cm,minimum height=1.05cm,inner sep=2pt] (i4) at (10.3,-7.8) {Télécharger\\les résultats};
+\node[ellipse,draw=marine,fill=marineclair,align=center,font=\sffamily\footnotesize,minimum width=3.7cm,minimum height=1.05cm,inner sep=2pt] (s1) at (10.3,-0.35) {Envoyer un paiement};
+\node[ellipse,draw=marine,fill=marineclair,align=center,font=\sffamily\footnotesize,minimum width=3.7cm,minimum height=1.05cm,inner sep=2pt] (s2) at (10.3,-1.75) {Envoyer un lot};
+\node[ellipse,draw=marine,fill=marineclair,align=center,font=\sffamily\footnotesize,minimum width=3.7cm,minimum height=1.05cm,inner sep=2pt] (t1) at (10.3,-9.2) {Entraîner et\\évaluer les modèles};
+\node[ellipse,draw=marine,fill=marineclair,align=center,font=\sffamily\footnotesize,minimum width=3.7cm,minimum height=1.05cm,inner sep=2pt] (t2) at (10.3,-10.5) {Lancer et tester};
+\draw[marine] (.45,-3.85)--(u1.west);
+\draw[marine] (.45,-3.85)--(u2.west);
+\draw[marine] (.45,-3.85)--(u3.west);
+\draw[marine] (.45,-3.85)--(u4.west);
+\draw[marine] (.45,-3.85)--(u5.west);
+\draw[marine] (15.85,-1.35)--(s1.east);
+\draw[marine] (15.85,-1.35)--(s2.east);
+\draw[marine] (15.85,-7.85)--(t1.east);
+\draw[marine] (15.85,-7.85)--(t2.east);
+\draw[use] (u3)--(i1) node[lab,midway,above,sloped]{\guillemotleft inclut\guillemotright};
+\draw[use] (u3)--(i2) node[lab,midway,above,sloped]{\guillemotleft inclut\guillemotright};
+\draw[use] (u4)--(i3) node[lab,midway,above,sloped]{\guillemotleft inclut\guillemotright};
+\draw[use] (i4)--(u4) node[lab,midway,below,sloped]{\guillemotleft étend\guillemotright};
+\end{tikzpicture}}\caption{Diagramme de cas d'utilisation}\label{fig:usecase}\end{figure}
