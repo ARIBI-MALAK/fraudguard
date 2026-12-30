@@ -42,6 +42,7 @@ section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] { padding-
 .side-team small + b { margin-bottom: .3rem; }
 .side-team b { display: block; font-size: 1rem; font-weight: 650; color: #ffb27f; }
 .side-team span { display: block; font-size: .95rem; }
+.side-team a { display: block; margin-top: .35rem; font-size: .95rem; font-weight: 600; color: #ffb27f !important; }
 
 /* ---------- Titres de page ---------- */
 .page-head { margin: .4rem 0 1.6rem; }

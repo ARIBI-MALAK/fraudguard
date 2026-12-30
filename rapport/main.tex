@@ -1,0 +1,605 @@
+% ============================================================
+%  FraudGuard : rapport de projet de fin de module
+%  Compilation : pdflatex main.tex (deux fois), ou Overleaf
+% ============================================================
+\documentclass[11pt,a4paper,oneside]{report}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage{microtype}
+\usepackage[a4paper,margin=2.4cm,headheight=15pt]{geometry}
+\usepackage{graphicx}
+\usepackage[table]{xcolor}
+\usepackage{booktabs,tabularx,array,multirow}
+\usepackage{amsmath}
+\usepackage{enumitem}
+\usepackage[font=small,labelfont={bf,color=marine}]{caption}
+\usepackage{titlesec,fancyhdr}
+\usepackage{listings}
+\usepackage{float}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage[most]{tcolorbox}
+\usepackage{csquotes}
+\usepackage[hidelinks]{hyperref}
+
+% ---------- Couleurs : bleu marine et orange foncé ----------
+\definecolor{marine}{HTML}{12284C}
+\definecolor{orangef}{HTML}{B84A00}
+\definecolor{marineclair}{HTML}{E8EDF5}
+\definecolor{orangeclair}{HTML}{FBEDE2}
+\definecolor{gris}{HTML}{55617A}
+\hypersetup{colorlinks=true,linkcolor=marine,urlcolor=orangef,citecolor=orangef,
+  pdftitle={FraudGuard : rapport de projet},pdfauthor={Aribi, Amtot, Benabdelhanine, Yacour, Ilala}}
+
+% ---------- Titres ----------
+\titleformat{\chapter}[display]{\normalfont\sffamily\bfseries\color{marine}}
+  {\large\color{orangef}\chaptertitlename\ \thechapter}{6pt}{\Huge}
+\titlespacing*{\chapter}{0pt}{-10pt}{22pt}
+\titleformat{\section}{\sffamily\Large\bfseries\color{marine}}{\thesection}{.7em}{}
+\titleformat{\subsection}{\sffamily\large\bfseries\color{orangef}}{\thesubsection}{.7em}{}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\sffamily\color{gris}FraudGuard}
+\fancyhead[R]{\small\sffamily\color{gris}\nouppercase{\leftmark}}
+\fancyfoot[C]{\small\sffamily\color{marine}\thepage}
+\renewcommand{\headrule}{\color{orangef}\hrule width\headwidth height .6pt}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\small\sffamily\color{marine}\thepage}\renewcommand{\headrule}{}}
+
+% ---------- Outils ----------
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{R}{>{\raggedleft\arraybackslash}X}
+\newcommand{\tete}[1]{\textcolor{white}{\sffamily\bfseries #1}}
+\newcommand{\lignetete}{\rowcolor{marine}}
+\renewcommand{\arraystretch}{1.25}
+\setlist{itemsep=2pt,topsep=4pt}
+\newtcolorbox{retenir}[1][À retenir]{colback=orangeclair,colframe=orangef,coltitle=white,
+  fonttitle=\sffamily\bfseries,title=#1,boxrule=.6pt,arc=2pt,left=8pt,right=8pt}
+\newcommand{\capture}[3][1]{\begin{figure}[H]\centering
+  \includegraphics[width=#1\linewidth]{figures/#2}\caption{#3}\label{fig:#2}\end{figure}}
+\lstset{basicstyle=\ttfamily\small,backgroundcolor=\color{marineclair},frame=leftline,framerule=2.5pt,
+  rulecolor=\color{orangef},breaklines=true,columns=fullflexible,keepspaces=true,showstringspaces=false,
+  xleftmargin=8pt,aboveskip=9pt,belowskip=9pt,
+  literate={é}{{\'e}}1 {è}{{\`e}}1 {à}{{\`a}}1 {ê}{{\^e}}1 {É}{{\'E}}1}
+\tikzset{bloc/.style={draw=marine,fill=marineclair,rounded corners=3pt,align=center,font=\sffamily\small,
+    minimum height=1.15cm,inner sep=6pt},
+  chaud/.style={bloc,draw=orangef,fill=orangeclair},
+  fl/.style={-{Stealth[length=2.6mm]},thick,color=marine},
+  lab/.style={font=\sffamily\scriptsize,color=gris,align=center}}
+
+\begin{document}
+
+% ============================================================ PAGE DE GARDE
+\begin{titlepage}
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[marine] (current page.north west) rectangle ([yshift=-15.6cm]current page.north east);
+  \node[anchor=north,inner sep=0] at ([yshift=-6.1cm]current page.north) {\includegraphics[width=\paperwidth]{figures/couverture.jpg}};
+  \fill[orangef] ([yshift=-16.15cm]current page.north west) rectangle ([yshift=-16.4cm]current page.north east);
+  \node[anchor=north west,text=white,align=left,font=\sffamily] at ([xshift=2.4cm,yshift=-1.7cm]current page.north west)
+    {\large École Marocaine des Sciences de l'Ingénieur (EMSI)\\[3pt]5\textsuperscript{e} année, Ingénierie informatique, IA et Data};
+  \node[anchor=north west,text=white,align=left,font=\sffamily\bfseries] at ([xshift=2.4cm,yshift=-3.6cm]current page.north west)
+    {\fontsize{34}{38}\selectfont FraudGuard};
+  \node[anchor=north west,text width=16.5cm,align=left,font=\sffamily\bfseries\color{marine}] at ([xshift=2.4cm,yshift=-17.1cm]current page.north west)
+    {\fontsize{19}{24}\selectfont Détection de transactions financières anormales\\[4pt]
+     \normalfont\sffamily\large\color{gris}Rapport de projet de fin de module\\Développement d'applications intelligentes};
+  \node[anchor=north west,align=left,font=\sffamily] at ([xshift=2.4cm,yshift=-20.6cm]current page.north west)
+    {\textcolor{orangef}{\bfseries Réalisé par}\\[4pt]Malak Aribi (responsable)\\Oumaima Amtot\\Aicha Benabdelhanine\\Mohtada Yacour\\Badr Ilala};
+  \node[anchor=north west,align=left,font=\sffamily] at ([xshift=11.4cm,yshift=-20.6cm]current page.north west)
+    {\textcolor{orangef}{\bfseries Encadré par}\\[4pt]M. Bakkaliyedri Othman\\[12pt]\textcolor{orangef}{\bfseries Soutenu le}\\[4pt]31 décembre 2026};
+\end{tikzpicture}
+\end{titlepage}
+
+\pagenumbering{roman}
+\chapter*{Remerciements}
+Nous remercions M. Bakkaliyedri Othman, notre encadrant, pour le suivi de ce projet, ainsi que l'équipe pédagogique de l'EMSI. Nous remercions aussi le \emph{Machine Learning Group} de l'Université libre de Bruxelles, dont le jeu de données public a rendu ce travail possible.
+
+\chapter*{Résumé}
+\addcontentsline{toc}{chapter}{Résumé}
+La fraude à la carte bancaire est rare, mais coûteuse. Dans les données étudiées, 492 paiements sur 284\,807 sont frauduleux, soit moins de 2 pour 1\,000. FraudGuard est une application qui attribue à chaque paiement une note de risque de 0 à 100, crée une alerte à partir de 50, puis laisse une personne prendre la décision.
+
+Trois familles de modèles ont été comparées : XGBoost, Random Forest et Isolation Forest. Le modèle XGBoost retenu détecte 60 fraudes sur 74 dans le jeu de test, avec 6 fausses alertes sur 42\,647 paiements normaux. L'application associe une API FastAPI, une base MongoDB et une interface Streamlit, lancées ensemble par Docker Compose. Chaque alerte est accompagnée d'une explication calculée avec SHAP. Le projet est vérifié par plus de 460 tests automatiques.
+
+\medskip\noindent\textbf{\textcolor{marine}{Mots-clés :}} détection de fraude, classes déséquilibrées, XGBoost, SHAP, FastAPI, MongoDB, Streamlit, Docker.
+
+\section*{Abstract}
+Card fraud is rare but costly: in the data we studied, 492 out of 284,807 payments are fraudulent. FraudGuard gives every payment a risk score from 0 to 100, raises an alert from 50 upwards, and leaves the final decision to a person. Among XGBoost, Random Forest and Isolation Forest, the selected XGBoost model detects 60 of the 74 frauds in the test set, with 6 false alerts among 42,647 legitimate payments. The application combines a FastAPI service, a MongoDB database and a Streamlit interface, all started with Docker Compose. Each alert comes with a SHAP explanation.
+
+\medskip\noindent\textbf{\textcolor{marine}{Keywords:}} fraud detection, imbalanced data, XGBoost, SHAP, FastAPI, MongoDB, Streamlit, Docker.
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+\clearpage\pagenumbering{arabic}
+
+% ============================================================
+\chapter*{Introduction générale}
+\addcontentsline{toc}{chapter}{Introduction générale}
+\markboth{Introduction générale}{}
+Une banque traite chaque jour un grand nombre de paiements par carte. Relire tous ces paiements à la main est impossible. Bloquer trop de paiements normaux pose un autre problème : des clients honnêtes sont pénalisés. Il faut donc un tri automatique qui signale peu de paiements, mais les bons.
+
+Ce projet répond à la question suivante : \textbf{comment repérer des paiements très rares et anormaux, tout en laissant à une personne les moyens de comprendre l'alerte et de décider ?}
+
+Nous avons construit FraudGuard en trois temps. Nous avons d'abord étudié les données et leur déséquilibre. Nous avons ensuite comparé plusieurs modèles avec un protocole fixé à l'avance. Nous avons enfin intégré le modèle retenu dans une application complète, de l'API jusqu'à la vérification humaine.
+
+Les chapitres 1 à 5 présentent le besoin, les données et les modèles. Les chapitres 6 et 7 décrivent l'application. Les chapitres 8 et 9 traitent du second moteur, des tests et du déploiement. Le chapitre 10 présente l'organisation de l'équipe, et le chapitre 11 les limites du travail.
+
+% ============================================================
+\chapter{Contexte et cahier des charges}
+\section{Contexte}
+Le projet correspond au sujet 07 du module \enquote{Développement d'applications intelligentes} : la détection de transactions financières anormales. Il s'agit d'un projet académique. Les données utilisées sont anonymes ou simulées, et aucun paiement réel n'est traité.
+
+\section{Utilisateur visé}
+L'application s'adresse à une personne chargée de vérifier les paiements signalés. Elle n'est pas forcément spécialiste de l'intelligence artificielle. Cela a guidé deux choix : des mots simples dans l'interface, et une explication avec chaque alerte.
+
+\section{Exigences et réalisation}
+\begin{table}[H]\centering\small
+\caption{Exigences du sujet et réponse apportée}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{5.2cm}Y}
+\lignetete\tete{Exigence} & \tete{Réalisation}\\
+Classification déséquilibrée & Découpage stratifié, étude de trois stratégies, mesures adaptées aux cas rares\\
+\rowcolor{marineclair}Isolation Forest, Random Forest, XGBoost & Les trois familles sont entraînées et comparées\\
+\texttt{POST /transactions/score} & Note un paiement et l'enregistre\\
+\rowcolor{marineclair}\texttt{POST /transactions/batch} & Note jusqu'à 500 paiements par requête\\
+\texttt{GET /alerts} & Liste les paiements suspects, avec filtres\\
+\rowcolor{marineclair}Import, score et tableau de bord & Interface de cinq pages, avec import de fichiers CSV\\
+Données anonymes ou synthétiques & Jeu ULB anonymisé et second jeu simulé\\
+\rowcolor{marineclair}Déploiement (choix de l'équipe) & Docker Compose avec trois conteneurs\\
+\bottomrule
+\end{tabularx}\end{table}
+
+\section{Exigences non fonctionnelles}
+\begin{itemize}
+\item \textbf{Fiabilité} : un résultat n'est annoncé que si la base l'a bien enregistré.
+\item \textbf{Traçabilité} : chaque décision humaine garde sa raison, son auteur et sa date.
+\item \textbf{Reproductibilité} : graine aléatoire fixe, versions figées, suivi des expériences avec MLflow.
+\item \textbf{Clarté} : l'interface distingue toujours l'avis du modèle et la décision humaine.
+\end{itemize}
+
+% ============================================================
+\chapter{Étude des données}
+\section{Présentation du jeu de données}
+Le jeu principal est \emph{Credit Card Fraud Detection}, publié par le groupe ULB~\cite{ulb,dalpozzolo}. Il contient des paiements de porteurs de cartes européens sur deux jours de septembre 2013.
+
+\begin{table}[H]\centering\small
+\caption{Caractéristiques du jeu de données principal}
+\begin{tabularx}{.86\linewidth}{Yr}
+\lignetete\tete{Élément} & \tete{Valeur}\\
+Paiements & 284\,807\\
+\rowcolor{marineclair}Fraudes & 492 (0,1727\,\%)\\
+Colonnes & 31\\
+\rowcolor{marineclair}Valeurs manquantes & 0\\
+Lignes exactement dupliquées & 1\,081, dont 19 fraudes\\
+\rowcolor{marineclair}Montant médian, paiement normal & 22,00\\
+Montant médian, fraude & 9,25\\
+\bottomrule
+\end{tabularx}\end{table}
+
+Les colonnes \texttt{V1} à \texttt{V28} résultent d'une analyse en composantes principales. Elles protègent les clients, mais on ne peut pas dire ce que chacune représente. Seuls \texttt{Time} et \texttt{Amount} sont lisibles.
+
+\section{Un déséquilibre très fort}
+On compte environ 578 paiements normaux pour une fraude (figure~\ref{fig:class_distribution.png}). Un modèle qui répondrait toujours \enquote{normal} aurait 99,83\,\% de bonnes réponses sans trouver une seule fraude. \textbf{L'exactitude n'est donc pas utilisée dans ce projet.}
+\capture[.8]{class_distribution.png}{Répartition des paiements normaux et frauduleux}
+
+\section{Montant et temps}
+Les fraudes ont une moyenne plus élevée que les paiements normaux (122,21 contre 88,29), mais une médiane plus basse (9,25 contre 22,00). On trouve donc beaucoup de petites fraudes et quelques grandes. Le montant seul ne suffit pas à repérer une fraude.
+\capture{amount_distribution.png}{Distribution des montants}
+Les données ne couvrent que 48 heures. Toute règle fondée sur l'heure risquerait de ne pas se généraliser.
+\capture{time_distribution.png}{Volume de paiements et fraudes au cours du temps}
+
+\section{Les variables qui séparent les classes}
+L'écart moyen normalisé montre que \texttt{V17}, \texttt{V14}, \texttt{V12} et \texttt{V10} sont nettement décalées chez les fraudes.
+\capture[.72]{feature_separation.png}{Séparation des classes par variable}
+Les corrélations entre \texttt{V1} et \texttt{V28} sont nulles, ce qui est attendu avec des composantes principales.
+\capture[.8]{correlation_heatmap.png}{Matrice de corrélation}
+
+\section{Valeurs extrêmes}
+En moyenne, une variable considère 42,2\,\% des fraudes comme extrêmes, contre 4,3\,\% des paiements normaux. Supprimer les valeurs extrêmes reviendrait à supprimer les cas recherchés. Elles ont donc été conservées.
+\capture[.95]{outliers.png}{Part de valeurs extrêmes selon la classe}
+
+% ============================================================
+\chapter{Préparation des données}
+\section{Découpage sans fuite}
+Les données sont séparées en trois parties : 70\,\% pour l'entraînement, 15\,\% pour la validation et 15\,\% pour le test.
+
+\begin{table}[H]\centering\small
+\caption{Découpage du jeu principal}
+\begin{tabularx}{.86\linewidth}{YRRR}
+\lignetete\tete{Partie} & \tete{Paiements} & \tete{Fraudes} & \tete{Part de fraude}\\
+Entraînement & 199\,364 & 344 & 0,1725\,\%\\
+\rowcolor{marineclair}Validation & 42\,722 & 74 & 0,1732\,\%\\
+Test & 42\,721 & 74 & 0,1732\,\%\\
+\midrule
+\textbf{Total} & \textbf{284\,807} & \textbf{492} & \textbf{0,1727\,\%}\\
+\bottomrule
+\end{tabularx}\end{table}
+
+Les lignes identiques forment un groupe, et un groupe n'est jamais partagé entre deux parties. Sans cette précaution, le modèle pourrait retrouver dans le test un paiement déjà vu, et les résultats seraient trop optimistes. Une vérification indépendante confirme qu'aucun paiement identique ne se trouve dans deux parties.
+
+\section{Transformations}
+\begin{itemize}
+\item \texttt{Amount}, et \texttt{Time} lorsqu'il est utilisé, sont mis à l'échelle avec \texttt{StandardScaler}.
+\item \texttt{V1} à \texttt{V28} sont gardées telles quelles.
+\item Les paramètres sont calculés \textbf{sur l'entraînement uniquement}, puis appliqués aux autres parties.
+\end{itemize}
+
+\section{Configurations étudiées}
+Quatre configurations ont été préparées : avec ou sans doublons, et avec ou sans la variable \texttt{Time}. Les écarts observés entre elles restent presque tous dans la marge d'incertitude.
+
+% ============================================================
+\chapter{Modélisation}
+\section{Mesures utilisées}
+Notons $VP$ les fraudes trouvées, $FP$ les fausses alertes et $FN$ les fraudes manquées.
+\[
+\text{Précision}=\frac{VP}{VP+FP}\qquad
+\text{Rappel}=\frac{VP}{VP+FN}\qquad
+F_2=\frac{5\cdot\text{Précision}\cdot\text{Rappel}}{4\cdot\text{Précision}+\text{Rappel}}
+\]
+La précision dit combien d'alertes sont justifiées. Le rappel dit combien de fraudes sont trouvées. Le score $F_2$ donne plus de poids au rappel, car manquer une fraude est en général plus grave que vérifier un paiement de trop. La mesure principale est la \textbf{PR-AUC}, l'aire sous la courbe précision-rappel, adaptée aux classes rares~\cite{davis}.
+
+\section{Modèles comparés}
+\begin{description}[style=nextline]
+\item[Isolation Forest~\cite{iforest}] Modèle non supervisé. Il isole les points inhabituels sans connaître les fraudes.
+\item[Random Forest~\cite{breiman}] Modèle supervisé. Il fait voter de nombreux arbres de décision.
+\item[XGBoost~\cite{xgboost}] Modèle supervisé. Il construit des arbres successifs, chacun corrigeant les erreurs des précédents.
+\end{description}
+
+\section{Traitement du déséquilibre}
+Trois stratégies ont été testées avec les modèles supervisés : aucune correction, une pondération des classes et le suréchantillonnage SMOTE~\cite{smote}. SMOTE n'est appliqué qu'aux données d'entraînement. Dans 15 comparaisons sur 16, les écarts restent dans la marge d'incertitude : SMOTE n'apporte pas de gain régulier ici.
+
+\section{Protocole de choix}
+La recherche compte 56 essais enregistrés dans MLflow. La règle de choix a été fixée \textbf{avant} d'ouvrir le jeu de test :
+\begin{enumerate}
+\item garder les modèles dont la PR-AUC de validation est à moins de 0,01 du meilleur ;
+\item parmi eux, choisir le meilleur $F_2$ ;
+\item geler le modèle et son seuil, puis évaluer une seule fois sur le test.
+\end{enumerate}
+
+\section{Comparaison sur la validation}
+\begin{table}[H]\centering\small
+\caption{Meilleur modèle de chaque famille (validation sans doublons, 70 fraudes)}
+\begin{tabularx}{\linewidth}{lRRRRR}
+\lignetete\tete{Modèle} & \tete{PR-AUC} & \tete{Précision} & \tete{Rappel} & \tete{Fausses alertes} & \tete{Manquées}\\
+\rowcolor{orangeclair}\textbf{XGBoost (retenu)} & \textbf{0,840} & \textbf{0,905} & \textbf{0,814} & \textbf{6} & \textbf{13}\\
+Random Forest & 0,835 & 0,902 & 0,786 & 6 & 15\\
+\rowcolor{marineclair}Isolation Forest & 0,182 & 0,121 & 0,629 & 319 & 26\\
+\bottomrule
+\end{tabularx}\end{table}
+\capture[.62]{pr_auc_comparison.png}{PR-AUC des modèles candidats sur la validation}
+
+XGBoost et Random Forest sont presque à égalité : avec 70 fraudes seulement, leur écart n'est pas concluant. Isolation Forest est loin derrière, ce qui s'explique : il n'utilise pas les étiquettes de fraude.
+
+\begin{retenir}
+Le modèle retenu est XGBoost, sans la variable \texttt{Time} et sans correction du déséquilibre. Son seuil de décision, 0,285, a été choisi sur la validation en maximisant $F_2$.
+\end{retenir}
+La figure~\ref{fig:seuil_validation.png} montre cet équilibre : un seuil plus haut donne moins de fausses alertes, mais plus de fraudes manquées.
+\capture[.85]{seuil_validation.png}{Effet du seuil de décision sur la validation (modèle retenu)}
+
+% ============================================================
+\chapter{Résultats et explication}
+\section{Résultats sur le jeu de test}
+Le test contient 42\,721 paiements jamais utilisés auparavant, dont 74 fraudes.
+
+\begin{table}[H]\centering\small
+\caption{Matrice de confusion sur le jeu de test}
+\begin{tabularx}{.86\linewidth}{YRR}
+\lignetete & \tete{Jugé normal} & \tete{Signalé}\\
+Paiement normal & 42\,641 & 6\\
+\rowcolor{marineclair}Fraude & 14 & \textbf{60}\\
+\bottomrule
+\end{tabularx}\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Performance finale du modèle principal}
+\begin{tabularx}{\linewidth}{Yrrl}
+\lignetete\tete{Mesure} & \tete{Test complet} & \tete{Sans doublons} & \tete{Intervalle à 95\,\% (sans doublons)}\\
+PR-AUC & 0,835 & 0,842 & 0,760 à 0,918\\
+\rowcolor{marineclair}Précision & 0,909 & 0,923 & 0,850 à 0,983\\
+Rappel & 0,811 & 0,811 & 0,726 à 0,903\\
+\rowcolor{marineclair}F1 & 0,857 & 0,863 & 0,797 à 0,922\\
+\bottomrule
+\end{tabularx}\end{table}
+
+Le modèle trouve donc environ 8 fraudes sur 10, et 9 alertes sur 10 sont justifiées. Les intervalles sont larges : avec 74 fraudes, une seule fraude de plus ou de moins déplace le rappel d'environ 1,4 point.
+\begin{figure}[H]\centering
+\includegraphics[width=.47\linewidth]{figures/confusion_matrix_test_own.png}\hfill
+\includegraphics[width=.51\linewidth]{figures/pr_curve_test.png}
+\caption{Matrice de confusion et courbe précision-rappel sur le test}\end{figure}
+
+\section{De la sortie du modèle à la note de risque}
+La sortie du modèle est convertie en une note de 0 à 100. La conversion respecte l'ordre des paiements et place le seuil de décision exactement à 50.
+
+\begin{table}[H]\centering\small
+\caption{Niveaux de risque observés sur le test sans doublons}
+\begin{tabularx}{.94\linewidth}{lYRR}
+\lignetete\tete{Niveau} & \tete{Note} & \tete{Paiements} & \tete{Dont fraudes}\\
+Faible & 0 à 25 & 40\,281 & 5\\
+\rowcolor{marineclair}Moyen & 25 à 50 & 2\,241 & 9\\
+Élevé & 50 à 75 & 4 & 3\\
+\rowcolor{marineclair}Critique & 75 à 100 & 61 & 57\\
+\bottomrule
+\end{tabularx}\end{table}
+
+\begin{retenir}[Attention]
+La note de risque n'est pas une probabilité. Une note de 99 ne signifie pas \enquote{99\,\% de chances de fraude}. Elle sert à classer les paiements.
+\end{retenir}
+
+\section{Expliquer une alerte avec SHAP}
+SHAP~\cite{shap} mesure, pour un paiement donné, combien chaque variable a fait monter ou baisser la sortie du modèle. La figure~\ref{fig:shap_summary.png} montre cet effet sur un échantillon de validation.
+\capture[.78]{shap_summary.png}{Effet des variables sur la sortie du modèle (SHAP)}
+
+Cette explication est intégrée à l'application. Pour le paiement de démonstration noté 99, la variable \texttt{V14} pèse le plus, devant \texttt{V10} et \texttt{V12}. Cela décrit le raisonnement du modèle ; cela ne prouve pas la cause d'une fraude. De plus, \texttt{V14} étant anonyme, on sait qu'elle a compté, mais pas ce qu'elle représente.
+
+% ============================================================
+\chapter{Conception de l'application}
+\section{Architecture générale}
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=1.2cm and 1.75cm]
+\node[chaud] (u) {Personne\\qui vérifie};
+\node[bloc,right=of u] (ui) {Interface\\Streamlit\\\scriptsize port 8501};
+\node[bloc,right=of ui] (api) {API\\FastAPI\\\scriptsize port 8000};
+\node[bloc,above right=.35cm and 1.75cm of api] (m) {Modèles\\XGBoost et SHAP};
+\node[bloc,below right=.35cm and 1.75cm of api] (db) {Base\\MongoDB};
+\draw[fl,<->] (u) -- (ui); \draw[fl,<->] (ui) -- node[lab,above]{HTTP} node[lab,below]{JSON} (api);
+\draw[fl,<->] (api.east) -- (m.west); \draw[fl,<->] (api.east) -- (db.west);
+\end{tikzpicture}
+\caption{Architecture de FraudGuard}\end{figure}
+L'interface ne contacte jamais directement la base ni les modèles. Tout passe par l'API. On peut ainsi changer l'interface sans toucher au reste.
+
+\section{Trajet d'un paiement}
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=.75cm]
+\node[bloc] (a) {Paiement\\reçu}; \node[bloc,right=of a] (b) {Contrôle\\des champs}; \node[bloc,right=of b] (c) {Note de\\0 à 100};
+\node[bloc,right=of c] (d) {Enregis-\\trement}; \node[chaud,right=of d] (e) {Note $\geq$ 50 :\\alerte}; \node[chaud,right=of e] (f) {Décision\\humaine};
+\foreach \x/\y in {a/b,b/c,c/d,d/e,e/f} \draw[fl] (\x) -- (\y);
+\end{tikzpicture}
+\caption{Étapes de traitement d'un paiement}\end{figure}
+
+\section{L'API}
+\begin{table}[H]\centering\small
+\caption{Principales routes de l'API}
+\begin{tabularx}{\linewidth}{>{\ttfamily\raggedright\arraybackslash}p{7.1cm}Y}
+\lignetete\tete{Route} & \tete{Rôle}\\
+POST /transactions/score & Note un paiement et l'enregistre\\
+\rowcolor{marineclair}POST /transactions/batch & Note jusqu'à 500 paiements\\
+GET /alerts & Liste les paiements suspects\\
+\rowcolor{marineclair}GET /transactions/\{id\}/explanation & Donne les variables qui ont le plus pesé\\
+POST /transactions/\{id\}/review & Enregistre une décision humaine\\
+\rowcolor{marineclair}GET /reviews/history & Donne l'historique des décisions\\
+GET /stats/operational & Alimente le tableau de bord\\
+\rowcolor{marineclair}POST /datasets/upload & Importe un fichier CSV\\
+GET /health & Vérifie l'API, le modèle et la base\\
+\bottomrule
+\end{tabularx}\end{table}
+
+Trois comportements ont été choisis volontairement :
+\begin{itemize}
+\item si la base ne répond pas, l'API renvoie une erreur 503 et n'annonce aucun résultat ;
+\item un identifiant déjà utilisé est refusé, grâce à un index unique dans MongoDB ;
+\item dans un lot, un doublon n'empêche pas les autres paiements d'être traités, mais une ligne mal formée fait refuser tout le lot.
+\end{itemize}
+
+\section{La base de données}
+Chaque paiement est un document MongoDB. Il contient les données reçues, le résultat du modèle, l'état de la vérification et l'historique des décisions. L'avis du modèle n'est jamais modifié par une décision humaine : les deux informations restent séparées.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=1.1cm and 2.6cm]
+\node[chaud] (p) {En attente}; \node[bloc,above right=.25cm and 3cm of p] (c) {Fraude confirmée}; \node[bloc,below right=.25cm and 3cm of p] (f) {Fausse alerte};
+\node[bloc,left=2.6cm of p] (n) {Paiement noté};
+\draw[fl] (n) -- node[lab,above]{alerte} (p);
+\draw[fl] (p) -- node[lab,above,sloped]{raison obligatoire} (c); \draw[fl] (p) -- node[lab,below,sloped]{raison obligatoire} (f);
+\end{tikzpicture}
+\caption{États de la vérification d'une alerte}\end{figure}
+Une décision finale ne peut pas être écrasée. Un numéro de version évite aussi que deux personnes traitent la même alerte en même temps.
+
+\section{Technologies}
+\begin{table}[H]\centering\small
+\caption{Technologies utilisées}
+\begin{tabularx}{\linewidth}{lY}
+\lignetete\tete{Domaine} & \tete{Outils}\\
+Données et modèles & Python, pandas, scikit-learn, XGBoost, imbalanced-learn\\
+\rowcolor{marineclair}Suivi et explication & MLflow, SHAP\\
+API et base & FastAPI, Pydantic, MongoDB\\
+\rowcolor{marineclair}Interface & Streamlit, Plotly\\
+Qualité et déploiement & pytest, Docker Compose, Git\\
+\bottomrule
+\end{tabularx}\end{table}
+
+% ============================================================
+\chapter{Présentation de l'interface}
+L'interface suit une règle unique : \textbf{le violet signifie \enquote{normal}, l'orange \enquote{à vérifier}}. Les captures proviennent de l'application, avec 30 paiements d'exemple tirés du jeu de données.
+
+\section{Accueil}
+La page d'accueil explique le projet à une personne qui ne connaît pas le domaine.
+\capture[.92]{ui_accueil.jpg}{Page d'accueil}
+
+\section{Tableau de bord}
+Chaque point est un paiement. Plus il est à droite, plus il ressemble à une fraude connue. Ici, 14 paiements sur 30 sont signalés. L'exemple contient volontairement 15 fraudes : 14 sont trouvées et une est manquée.
+\capture[.95]{ui_dashboard.jpg}{Tableau de bord : vue principale}
+Des graphiques complètent cette vue : avis du modèle, activité, décisions, niveaux de risque et répartition des notes.
+\capture[.8]{ui_graphiques.jpg}{Tableau de bord : graphiques}
+
+\section{Alertes à vérifier}
+La fiche présente la note, le montant et les cinq variables qui ont le plus pesé. La personne écrit une raison, puis confirme la fraude ou signale une fausse alerte.
+\capture[.92]{ui_alerte.jpg}{Fiche d'une alerte avec son explication}
+
+\section{Historique}
+Toutes les décisions sont conservées avec leur raison, leur auteur et leur date.
+\capture[.95]{ui_historique.jpg}{Historique des décisions humaines}
+
+\section{Guide intégré}
+Un guide du projet est accessible depuis toutes les pages, même sans connexion Internet.
+\capture[.92]{ui_guide.jpg}{Guide du projet}
+
+% ============================================================
+\chapter{Analyse de fichiers et second moteur}
+\section{Pourquoi un second modèle ?}
+Le premier modèle exige les variables anonymes \texttt{V1} à \texttt{V28}, qu'un fichier de paiements ordinaire ne contient pas. Un second modèle a donc été entraîné sur des paiements \textbf{simulés} avec des champs lisibles : date, commerçant, catégorie, montant, lieu, etc.~\cite{sparkov}. Les deux moteurs sont totalement séparés.
+
+\section{Données et découpage}
+Le découpage est chronologique : le modèle apprend sur le passé et il est testé sur la suite.
+\begin{table}[H]\centering\small
+\caption{Découpage du second jeu de données}
+\begin{tabularx}{\linewidth}{lYRR}
+\lignetete\tete{Partie} & \tete{Période} & \tete{Paiements} & \tete{Fraude}\\
+Entraînement & janvier 2019 à avril 2020 & 1\,102\,173 & 0,58\,\%\\
+\rowcolor{marineclair}Validation & avril à juin 2020 & 194\,502 & 0,58\,\%\\
+Test & juin à décembre 2020 & 555\,719 & 0,39\,\%\\
+\bottomrule
+\end{tabularx}\end{table}
+
+\section{Résultats}
+\begin{table}[H]\centering\small
+\caption{Comparaison sur la validation du second jeu}
+\begin{tabularx}{\linewidth}{lRRR}
+\lignetete\tete{Modèle} & \tete{PR-AUC} & \tete{Précision} & \tete{Rappel}\\
+\rowcolor{orangeclair}\textbf{XGBoost, toutes les variables (retenu)} & \textbf{0,902} & \textbf{0,798} & \textbf{0,848}\\
+Random Forest, toutes les variables & 0,868 & 0,698 & 0,849\\
+\rowcolor{marineclair}Random Forest, sans âge ni sexe & 0,814 & 0,684 & 0,810\\
+XGBoost, sans âge ni sexe & 0,810 & 0,667 & 0,800\\
+\bottomrule
+\end{tabularx}\end{table}
+Sur les 555\,719 paiements de test, le modèle trouve 1\,715 fraudes sur 2\,145, soit un rappel de \textbf{80,0\,\%}, avec une précision de \textbf{76,6\,\%} et une PR-AUC de 0,856.
+
+\section{Parcours dans l'application}
+La page \enquote{Analyser un fichier} comporte trois étapes : choisir le fichier, lancer l'analyse, vérifier les alertes.
+\capture[.8]{ui_fichier.jpg}{Résultat de l'analyse d'un fichier de 60 paiements}
+Le modèle ne prédit une fraude qu'à partir d'une note d'environ 91. Les paiements à risque élevé sont pourtant ajoutés à la liste de vérification. Dans l'exemple, 13 fraudes sont prédites, mais 15 paiements sont à vérifier. Les deux paiements ajoutés sont de vraies fraudes : la vérification humaine permet de les rattraper.
+\capture[.8]{ui_fichier_alerte.jpg}{Fraude non conclue par le modèle, mais proposée à la vérification}
+
+% ============================================================
+\chapter{Tests et déploiement}
+\section{Tests automatiques}
+Le projet compte plus de 460 fonctions de test, exécutées avec \texttt{pytest}. Elles couvrent la préparation des données, l'absence de fuite entre les parties, les modèles, l'API, les cas de panne de la base, les décisions humaines, l'import de fichiers et l'interface.
+\begin{lstlisting}
+python -m pytest tests/
+\end{lstlisting}
+Les tests qui utilisent MongoDB emploient une base séparée, pour ne jamais toucher aux données de l'application.
+
+\section{Déploiement avec Docker}
+Trois conteneurs sont lancés ensemble : \texttt{mongo}, \texttt{api} et \texttt{ui}. L'API attend que la base soit prête, et l'interface attend que l'API le soit.
+\begin{lstlisting}
+docker compose up -d --build
+docker compose ps
+\end{lstlisting}
+Extrait de l'état des conteneurs après le lancement sur un poste Windows 10 :
+\begin{lstlisting}
+fraudguard-api-1     api     Up 20 seconds (healthy)   127.0.0.1:8000->8000/tcp
+fraudguard-mongo-1   mongo   Up 29 seconds (healthy)   27017/tcp
+fraudguard-ui-1      ui      Up 7 seconds              127.0.0.1:8501->8501/tcp
+\end{lstlisting}
+Les données sont gardées dans des volumes : elles restent disponibles après un redémarrage. Les ports ne sont ouverts que sur l'ordinateur local.
+
+% ============================================================
+\chapter{Organisation de l'équipe}
+\section{Répartition des tâches}
+\begin{table}[H]\centering\small
+\caption{Tâches et branches de chaque membre}
+\begin{tabularx}{\linewidth}{lYl}
+\lignetete\tete{Membre} & \tete{Tâche principale} & \tete{Branche}\\
+\rowcolor{orangeclair}Malak Aribi & Responsable du groupe, modèles, mesures de qualité, explication des alertes & \href{https://github.com/ARIBI-MALAK/fraudguard/tree/malak}{\texttt{malak}}\\
+Oumaima Amtot & Préparation et exploration des données & \href{https://github.com/ARIBI-MALAK/fraudguard/tree/oumaima}{\texttt{oumaima}}\\
+\rowcolor{marineclair}Aicha Benabdelhanine & Interface de l'application & \href{https://github.com/ARIBI-MALAK/fraudguard/tree/aicha}{\texttt{aicha}}\\
+Mohtada Yacour & API et base de données & \href{https://github.com/ARIBI-MALAK/fraudguard/tree/mohtada}{\texttt{mohtada}}\\
+\rowcolor{marineclair}Badr Ilala & Tests automatiques et Docker & \href{https://github.com/ARIBI-MALAK/fraudguard/tree/badr}{\texttt{badr}}\\
+\bottomrule
+\end{tabularx}\end{table}
+
+\section{Travail avec Git}
+Chaque membre dispose d'une branche. Le travail terminé est fusionné dans \texttt{main}, qui contient la version présentée. Toutes les branches sont visibles à l'adresse suivante :\\
+\url{https://github.com/ARIBI-MALAK/fraudguard/branches/all}
+\capture[.92]{ui_guide_equipe.jpg}{Accès aux branches depuis le guide du projet}
+
+\section{Étapes du développement}
+\begin{table}[H]\centering\small
+\caption{Principales étapes}
+\begin{tabularx}{\linewidth}{lY}
+\lignetete\tete{Décembre 2026} & \tete{Étape}\\
+Le 11 & Étude des données, entraînement et évaluation du modèle principal\\
+\rowcolor{marineclair}Le 11 & API avec MongoDB, premier tableau de bord et vérification humaine\\
+Le 13 & Analyse de fichiers et second moteur\\
+\rowcolor{marineclair}Le 30 & Routes du sujet, Docker, explication des alertes, nouvelle interface et guide\\
+\bottomrule
+\end{tabularx}\end{table}
+
+% ============================================================
+\chapter{Limites et perspectives}
+\section{Limites}
+\begin{itemize}
+\item \textbf{Fraudes manquées.} Environ 2 fraudes sur 10 ne sont pas détectées.
+\item \textbf{Peu de fraudes pour évaluer.} Avec 74 fraudes dans le test, les résultats gardent une marge d'incertitude importante.
+\item \textbf{Données limitées.} Le premier jeu couvre deux jours de 2013. Le second est simulé.
+\item \textbf{Découpage aléatoire du premier jeu.} Il ne permet pas de mesurer la baisse de performance avec le temps.
+\item \textbf{Variables anonymes.} Les explications ne peuvent pas être traduites en raisons métier.
+\item \textbf{Écart entre groupes.} En validation, le second modèle trouve 78,7\,\% des fraudes chez les femmes et 91,4\,\% chez les hommes. Retirer l'âge et le sexe réduit la performance sans supprimer cet écart.
+\item \textbf{Sécurité.} Le prototype n'a pas d'authentification. Il ne doit pas être exposé sur Internet.
+\end{itemize}
+
+\section{Perspectives}
+\begin{itemize}
+\item Ajouter des comptes et des rôles.
+\item Réentraîner le modèle avec les décisions humaines.
+\item Surveiller l'évolution des données et des performances.
+\item Calibrer les sorties du modèle pour obtenir de vraies probabilités.
+\item Traiter les paiements en temps réel.
+\end{itemize}
+
+\chapter*{Conclusion générale}
+\addcontentsline{toc}{chapter}{Conclusion générale}
+\markboth{Conclusion générale}{}
+FraudGuard montre qu'il est possible de repérer la plupart des paiements frauduleux dans des données très déséquilibrées, avec peu de fausses alertes. Le modèle retenu trouve 60 fraudes sur 74 dans le test et ne signale à tort que 6 paiements normaux.
+
+Le projet ne s'arrête pas au modèle. Une note n'est utile que si une personne peut la comprendre et agir. C'est pourquoi nous avons construit une chaîne complète : une API, une base de données, une interface claire, une explication pour chaque alerte et une trace de chaque décision.
+
+La principale leçon est une leçon de méthode. Séparer correctement les données, fixer la règle de choix avant le test et montrer les erreurs du modèle donnent des résultats plus modestes, mais plus dignes de confiance.
+
+% ============================================================
+\begin{thebibliography}{99}
+\addcontentsline{toc}{chapter}{Bibliographie}
+\bibitem{ulb} Machine Learning Group, Université libre de Bruxelles. \emph{Credit Card Fraud Detection}. Kaggle. \url{https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud}
+\bibitem{dalpozzolo} A. Dal Pozzolo, O. Caelen, R. A. Johnson, G. Bontempi. \emph{Calibrating Probability with Undersampling for Unbalanced Classification}. IEEE Symposium Series on Computational Intelligence, 2015.
+\bibitem{davis} J. Davis, M. Goadrich. \emph{The Relationship Between Precision-Recall and ROC Curves}. ICML, 2006.
+\bibitem{iforest} F. T. Liu, K. M. Ting, Z.-H. Zhou. \emph{Isolation Forest}. IEEE International Conference on Data Mining, 2008.
+\bibitem{breiman} L. Breiman. \emph{Random Forests}. Machine Learning, 45, 5--32, 2001.
+\bibitem{xgboost} T. Chen, C. Guestrin. \emph{XGBoost: A Scalable Tree Boosting System}. ACM SIGKDD, 2016.
+\bibitem{smote} N. V. Chawla, K. W. Bowyer, L. O. Hall, W. P. Kegelmeyer. \emph{SMOTE: Synthetic Minority Over-sampling Technique}. Journal of Artificial Intelligence Research, 16, 321--357, 2002.
+\bibitem{shap} S. M. Lundberg, S.-I. Lee. \emph{A Unified Approach to Interpreting Model Predictions}. NeurIPS, 2017.
+\bibitem{sparkov} K. Shenoy (kartik2112). \emph{Credit Card Transactions Fraud Detection Dataset}. Kaggle. \url{https://www.kaggle.com/datasets/kartik2112/fraud-detection}
+\end{thebibliography}
+
+\appendix
+\chapter{Lancer le projet}
+\section{Avec le lanceur}
+\begin{enumerate}
+\item Installer Docker Desktop, l'ouvrir et attendre \enquote{Engine running}.
+\item Décompresser le dossier du projet.
+\item Double-cliquer sur \texttt{LANCER.bat}. L'application s'ouvre dans le navigateur.
+\end{enumerate}
+\section{À la main}
+\begin{lstlisting}
+docker compose up -d --build
+docker compose exec api python scripts/send_diverse_transactions.py
+\end{lstlisting}
+\begin{table}[H]\centering\small
+\caption{Adresses utiles}
+\begin{tabularx}{.86\linewidth}{>{\ttfamily}lY}
+\lignetete\tete{Adresse} & \tete{Contenu}\\
+http://127.0.0.1:8501 & Application\\
+\rowcolor{marineclair}http://127.0.0.1:8000/guide & Guide du projet\\
+http://127.0.0.1:8000/docs & Documentation de l'API\\
+\bottomrule
+\end{tabularx}\end{table}
+
+\chapter{Lexique}
+\begin{description}[style=nextline]
+\item[Alerte] Paiement que le modèle trouve suspect. Ce n'est pas encore une fraude prouvée.
+\item[Fausse alerte (faux positif)] Paiement normal signalé à tort.
+\item[Fraude manquée (faux négatif)] Vraie fraude que le modèle n'a pas signalée.
+\item[Précision] Part des alertes qui sont de vraies fraudes.
+\item[Rappel] Part des fraudes qui sont trouvées.
+\item[PR-AUC] Mesure globale entre 0 et 1, adaptée aux cas rares.
+\item[API] Programme qui reçoit les demandes et renvoie les réponses.
+\item[Conteneur] Environnement isolé qui contient un programme et ce dont il a besoin.
+\end{description}
+\end{document}

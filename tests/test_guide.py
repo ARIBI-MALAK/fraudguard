@@ -30,3 +30,5 @@ def test_guide_team_roles(client):
     page = client.get("/guide").text
     assert "<b>Aicha Benabdelhanine</b><span>Interface de l'application" in page
     assert "<b>Mohtada Yacour</b><span>API et base de données" in page
+    for branch in ("malak", "oumaima", "aicha", "mohtada", "badr"):
+        assert f"/tree/{branch}\"" in page

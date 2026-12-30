@@ -17,7 +17,9 @@ La note n'est pas une probabilité, et une alerte n'est pas une fraude prouvée.
 
 ## Lancer le projet
 
-Le dossier complet du projet contient le code, les données et les modèles. Ouvrez [Docker Desktop](https://www.docker.com/products/docker-desktop/), puis lancez :
+Le dossier complet du projet contient le code, les données et les modèles. Ouvrez [Docker Desktop](https://www.docker.com/products/docker-desktop/), puis double-cliquez sur **`LANCER.bat`** : il démarre tout, ajoute les paiements d'exemple et ouvre l'application. `ARRETER.bat` arrête le projet.
+
+Ou, à la main :
 
 ```powershell
 docker compose up -d --build
@@ -79,4 +81,4 @@ Avec cette méthode, les fichiers importés dans « Analyser un fichier » sont 
 | Mohtada Yacour | API et base de données | `mohtada` |
 | Badr Ilala | Tests et Docker | `badr` |
 
-Chacun travaille sur sa branche, puis ouvre une *pull request* vers `main`.
+[Voir les branches de l'équipe](https://github.com/ARIBI-MALAK/fraudguard/branches/all). Détail des tâches : [docs/EQUIPE.md](docs/EQUIPE.md).

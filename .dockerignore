@@ -11,6 +11,7 @@ models
 mlruns
 reports
 notebooks
+rapport
 docs/*
 !docs/index.html
 tests

@@ -22,6 +22,9 @@ from app.views.review import render_review
 # Adresse du guide vue depuis le navigateur (peut être remplacée par le lien public).
 GUIDE_URL = os.getenv("GUIDE_URL", "http://127.0.0.1:8000/guide")
 
+# Dépôt Git de l'équipe : la page liste les branches de chaque membre.
+BRANCHES_URL = os.getenv("BRANCHES_URL", "https://github.com/ARIBI-MALAK/fraudguard/branches/all")
+
 # Affichés en permanence dans la barre latérale.
 SUPERVISOR = "M. Bakkaliyedri Othman"
 TEAM = ("Malak Aribi", "Oumaima Amtot", "Aicha Benabdelhanine", "Mohtada Yacour", "Badr Ilala")
@@ -56,7 +59,8 @@ with st.sidebar:
         f'<a class="side-guide" href="{GUIDE_URL}" target="_blank" rel="noopener">Ouvrir le guide du projet</a>'
         "</div>"
         f'<div class="side-team"><small>Encadrant</small><b>{SUPERVISOR}</b>'
-        f'<small>Équipe</small>{"".join(f"<span>{name}</span>" for name in TEAM)}</div>',
+        f'<small>Équipe</small>{"".join(f"<span>{name}</span>" for name in TEAM)}'
+        f'<a href="{BRANCHES_URL}" target="_blank" rel="noopener">Voir les branches Git</a></div>',
         unsafe_allow_html=True,
     )
 
