@@ -39,32 +39,17 @@ Si `review_status = PENDING_REVIEW` : page **Review** → accord / désaccord + 
 
 Page **Historique** : archive des transactions et décisions. Ces trois pages **ne** scorent **pas** le moteur External et **n’**affichent **pas** les imports Analyzer.
 
-### 4. Dataset Analyzer — petit CSV
+### 4–6. Dataset Analyzer (3 étapes)
 
-Créer `demo_external_tiny.csv` (13 champs + `is_fraud`) — **pas** `fraudTrain.csv` / `fraudTest.csv` / `creditcard.csv`.
+Créer un petit `demo_external_tiny.csv` (13 champs + `is_fraud` optionnel) — **pas** les gros CSV train/test.
 
-Exemple d’en-tête :
+1. **Import** — « Importer et analyser », vérifier la compatibilité External (pas D3 ULB).  
+2. **Détection** — « Lancer la détection » (manuel). KPI, graphiques, table, export CSV.  
+3. **Validation humaine** — décisions CONFIRMED_FRAUD / FALSE_POSITIVE / PENDING_REVIEW (commentaire obligatoire pour une décision finale). Stockage fichier dataset, **pas** Mongo / Review ULB.
 
-`trans_date_trans_time,merchant,category,amt,gender,state,city_pop,job,dob,lat,long,merch_lat,merch_long,is_fraud`
+`FRAUD` / `NON_FRAUD` = sorties modèle. Décision humaine ≠ Ground Truth D5.7.
 
-Quelques lignes synthétiques (`grocery_pos`, montants 10–80, `is_fraud` 0 ou 1).
-
-Analyzer → importer → profilage D2 (indépendant) → **Compatibilité External** (pas la validation ULB D3).
-
-### 5. Prédiction External (manuelle)
-
-Bouton **Lancer la prédiction** uniquement si `scoring_allowed`. Attendre la fin (synchrone, timeout HTTP ~600 s — le fichier tiny doit rester petit).
-
-`FRAUD` / `NON_FRAUD` = sorties `XGB_FULL`, pas des labels confirmés.
-
-### 6. Résultats, analytics, GT, exports
-
-- Tableau des prédictions (lignes valides).
-- Analytics : KPI, catégories, commerçants — **taux de prédiction ≠ taux de fraude réel**.
-- Si `is_fraud` 0/1 : évaluation GT **manuelle** (mapping explicite `0→NON_FRAUD`, `1→FRAUD`). AUC sur `risk_score/100` discrétisé, pas un rescoring.
-- Export CSV / rapport JSON.
-
-Rappel cleanup : un **redémarrage API** peut effacer l’import.
+Rappel cleanup : un **redémarrage API** peut effacer l’import (et les reviews associées).
 
 ## Script moteur External seul
 

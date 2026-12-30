@@ -390,6 +390,46 @@ section[data-testid="stSidebar"] .stTextInput input {
   margin: 0.5rem 0 1rem 0;
 }
 
+.analyzer-stepper {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin: 0.25rem 0 1.25rem 0;
+}
+.analyzer-step,
+.analyzer-step-active,
+.analyzer-step-done {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.analyzer-step-active {
+  background: var(--navy-soft);
+  color: var(--navy);
+  border-color: transparent;
+}
+.analyzer-step-done {
+  color: var(--text);
+  border-color: #86efac;
+}
+.analyzer-step-num {
+  display: inline-flex;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 999px;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.08);
+  font-size: 0.75rem;
+}
+
 .rec-item {
   border-left: 3px solid var(--border);
   padding: 0.55rem 0.75rem;

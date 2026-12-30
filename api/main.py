@@ -22,11 +22,13 @@ from api.errors import register_error_handlers
 from api.routes import (
     dataset_external_evaluation,
     dataset_external_predictions,
+    dataset_external_reviews,
     datasets,
     external_fraud,
     health,
     predict,
     reviews,
+    scoring,
     stats,
     transactions,
 )
@@ -142,12 +144,14 @@ def create_app(
     register_error_handlers(app)
     app.include_router(health.router)
     app.include_router(predict.router)
+    app.include_router(scoring.router)
     app.include_router(transactions.router)
     app.include_router(reviews.router)
     app.include_router(stats.router)
     app.include_router(datasets.router)
     app.include_router(dataset_external_predictions.router)
     app.include_router(dataset_external_evaluation.router)
+    app.include_router(dataset_external_reviews.router)
     app.include_router(external_fraud.router)
     return app
 

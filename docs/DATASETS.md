@@ -21,7 +21,7 @@ None of the large CSVs or trained models are in Git (see `.gitignore`). Another 
 | Files | `data/raw/external/fraudTrain.csv` (~335 MiB), `fraudTest.csv` (~143 MiB) |
 | Schema | 23 columns including `trans_date_trans_time`, `merchant`, `category`, `amt`, geo, PII, `is_fraud` |
 | Use in FraudGuard | **Train/eval only** for the External engine. Do **not** upload these full files in Dataset Analyzer (size and PII). Demo with a **tiny synthetic CSV** (13 contract fields + optional `is_fraud` 0/1). |
-| Source | Public Kaggle “fraud train/test” / kartik2112-style synthetic US card data (see `reports/D5_0_external_dataset_feasibility.md`). |
+| Source | Public Kaggle “fraud train/test” / kartik2112-style synthetic US card data. |
 | Licence | Follow the Kaggle page for that dataset. Treat names, `cc_num`, address, `dob` as **PII**: the External API and analytics never return them. |
 
 `is_fraud` is a **source annotation**, not a FraudGuard human decision.

@@ -511,6 +511,7 @@ class DatasetExternalAnalyticsRowOut(BaseModel):
     category: str | None = None
     merchant: str | None = None
     amt: float | None = None
+    trans_date: str | None = None
 
 
 class DatasetExternalAnalyticsResultsOut(BaseModel):
@@ -562,3 +563,60 @@ class DatasetExternalEvaluationOut(BaseModel):
     limits: list[str]
     note: str
     previous_run_archived_as: str | None = None
+
+
+class DatasetExternalHumanReviewIn(BaseModel):
+    row_index: int = Field(ge=0)
+    status: Literal["PENDING_REVIEW", "CONFIRMED_FRAUD", "FALSE_POSITIVE"]
+    comment: str | None = Field(default=None, max_length=2000)
+    reviewer_id: str | None = Field(default="demo-analyst", max_length=128)
+    expected_version: int | None = Field(default=None, ge=0)
+
+
+class DatasetExternalHumanReviewDecisionOut(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    row_index: int
+    status: str
+    comment: str | None = None
+    reviewer_id: str | None = None
+    decided_at_utc: str | None = None
+    version: int
+    prediction_snapshot: dict[str, Any] | None = None
+
+
+class DatasetExternalHumanReviewSubmitOut(BaseModel):
+    dataset_id: str
+    decision: DatasetExternalHumanReviewDecisionOut
+    note: str
+
+
+class DatasetExternalHumanReviewItemOut(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    row_index: int
+    trans_date: str | None = None
+    merchant: str | None = None
+    category: str | None = None
+    amt: float | None = None
+    prediction: ExternalFraudPredictionLabel
+    risk_score: int
+    risk_level: RiskLevel
+    review_status: str
+    comment: str | None = None
+    reviewer_id: str | None = None
+    decided_at_utc: str | None = None
+    version: int
+
+
+class DatasetExternalHumanReviewsOut(BaseModel):
+    dataset_id: str
+    engine: str
+    summary: dict[str, int]
+    items: list[DatasetExternalHumanReviewItemOut]
+    offset: int
+    limit: int
+    returned: int
+    total: int
+    updated_at_utc: str | None = None
+    note: str

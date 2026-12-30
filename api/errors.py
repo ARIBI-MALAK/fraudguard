@@ -39,6 +39,11 @@ from src.external_fraud.evaluation import (
     ExternalEvaluationInProgressError,
     ExternalEvaluationNotFoundError,
 )
+from src.external_fraud.human_review import (
+    ExternalHumanReviewConflictError,
+    ExternalHumanReviewError,
+    ExternalHumanReviewNotFoundError,
+)
 from src.external_fraud.exceptions import InvalidTransactionError as ExternalInvalidTransactionError
 from src.prediction.predictor import InvalidTransactionError
 
@@ -310,6 +315,37 @@ def register_error_handlers(app: FastAPI) -> None:
             404,
             "external_evaluation_not_found",
             f"No ground-truth evaluation found for dataset_id '{exc.dataset_id}'.",
+        )
+
+    @app.exception_handler(ExternalHumanReviewError)
+    async def _external_human_review_invalid(request: Request, exc: ExternalHumanReviewError) -> JSONResponse:
+        return error_response(
+            request,
+            422,
+            "external_human_review_invalid",
+            exc.message,
+            exc.details or None,
+        )
+
+    @app.exception_handler(ExternalHumanReviewNotFoundError)
+    async def _external_human_review_not_found(
+        request: Request, exc: ExternalHumanReviewNotFoundError
+    ) -> JSONResponse:
+        detail = f"No External review target for dataset_id '{exc.dataset_id}'"
+        if exc.row_index is not None:
+            detail += f" row_index={exc.row_index}"
+        return error_response(request, 404, "external_human_review_not_found", detail + ".")
+
+    @app.exception_handler(ExternalHumanReviewConflictError)
+    async def _external_human_review_conflict(
+        request: Request, exc: ExternalHumanReviewConflictError
+    ) -> JSONResponse:
+        return error_response(
+            request,
+            409,
+            "external_human_review_conflict",
+            exc.message,
+            [{"field": "expected_version", "message": "conflict", "row_index": exc.row_index}],
         )
 
     @app.exception_handler(StarletteHTTPException)

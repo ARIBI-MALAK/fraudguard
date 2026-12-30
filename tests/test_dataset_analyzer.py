@@ -115,7 +115,7 @@ def test_analyzer_ui_displays_backend_limit():
     text = pathlib.Path("app/views/dataset_analyzer.py").read_text(encoding="utf-8")
     assert "get_dataset_limits" in text
     assert "max_upload_bytes" in text
-    assert "Limite API" in text
+    assert "max_upload_mib" in text or "Limite" in text
     # Must not hard-code a competing 200 MB marketing string without API
     assert "200 MB" not in text
 
@@ -211,35 +211,53 @@ def test_analyzer_view_has_no_mongo_or_scoring():
     text = pathlib.Path("app/views/dataset_analyzer.py").read_text(encoding="utf-8")
     for token in ("pymongo", "MongoClient", "fraud_detection_db", "from database"):
         assert token not in text
-    # Pas d'appel métier scoring/training local
     assert "FraudPredictor" not in text
     assert ".predict(" not in text
     assert ".fit(" not in text
-    # Affiche scoring_allowed (ULB D3 vs External, rapports distincts)
     assert "scoring_allowed" in text
-    assert "contrat ULB" in text
-    assert "indépendant" in text.lower() or "indépendants" in text.lower()
-    # Français + distinction Human Review
-    assert "Human Review" in text
-    assert "1 = fraude" in text or "1 = fraud" in text.lower()
+    assert "MongoDB" in text
+    assert "Review ULB" in text
+    assert "Ground Truth" in text
+    assert "create_dataset_external_human_review" in text
 
 
-def test_analyzer_ui_french_and_sections():
+def test_analyzer_ui_three_step_workflow():
     text = pathlib.Path("app/views/dataset_analyzer.py").read_text(encoding="utf-8")
     for phrase in (
-        "Import de dataset",
-        "Datasets importés",
+        "Import du dataset",
+        "Historique des datasets récents",
+        "Lancer la détection",
+        "Validation humaine",
+        "Importer et analyser",
+        "Fraudes confirmées",
+        "Faux positifs",
+    ):
+        assert phrase in text
+    # Anciens onglets techniques retirés de la navigation principale
+    for obsolete in (
         "Vue d'ensemble",
         "Qualité des données",
         "Analyse des labels",
         "Validation ULB (D3)",
-        "Prédiction externe",
-        "Analyse des résultats",
         "Évaluation Ground Truth",
         "Recommandations",
-        "Aucun dataset importé",
     ):
-        assert phrase in text
+        assert obsolete not in text
+    assert "st.tabs" not in text
+    # D6.1 — pas de navigation latérale redondante ; stepper horizontal seul
+    assert "side_step_" not in text
+    assert "Étapes Analyzer" not in text
+    assert "analyzer_stepper_" in text
+    assert "_bootstrap_after_refresh" in text
+    assert "Non exécutée" in text
+    assert "Terminée" in text
+    # D6.2 — F5 sans restauration auto ; ouverture explicite
+    assert 'pop("analyzer_selected_id"' in text or "analyzer_selected_id" in text
+    assert "_clear_dataset_query_param" in text
+    assert 'st.button("Ouvrir"' in text or 'st.button("Ouvrir",' in text
+    assert "_restore_active_dataset" not in text
+    assert 'query_params["dataset_id"] =' not in text
+    assert "Aucun dataset actif" in text
 
 
 def test_existing_pages_still_present():

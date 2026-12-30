@@ -174,6 +174,7 @@ def test_filters_and_pagination_and_export(analytics_client):
             "category",
             "merchant",
             "amt",
+            "trans_date",
         }
         assert item["category"] == "grocery_pos"
     export = client.get(

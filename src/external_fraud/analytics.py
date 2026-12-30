@@ -26,7 +26,7 @@ from src.external_fraud.batch_inference import (
 )
 from src.external_fraud.constants import ENGINE_BUSINESS_ID, RISK_LEVELS
 
-SAFE_CONTEXT_COLUMNS = ("category", "merchant", "amt")
+SAFE_CONTEXT_COLUMNS = ("category", "merchant", "amt", "trans_date_trans_time")
 BLOCKED_COLUMNS = frozenset(
     {
         "cc_num",
@@ -158,6 +158,7 @@ def iter_enriched_scored_rows(
             has_category = "category" in header
             has_merchant = "merchant" in header
             has_amt = "amt" in header
+            has_date = "trans_date_trans_time" in header
 
             for row_index, orig in enumerate(orig_reader):
                 if next_pred is None:
@@ -177,6 +178,9 @@ def iter_enriched_scored_rows(
                 category = _safe_label(orig.get("category")) if has_category else None
                 merchant = _safe_label(orig.get("merchant")) if has_merchant else None
                 amt = _parse_amt(orig.get("amt")) if has_amt else None
+                trans_date = _safe_label(orig.get("trans_date_trans_time")) if has_date else None
+                if trans_date == MISSING_LABEL:
+                    trans_date = None
                 yield {
                     "row_index": row_index,
                     "prediction": next_pred["prediction"],
@@ -185,6 +189,7 @@ def iter_enriched_scored_rows(
                     "category": category,
                     "merchant": merchant,
                     "amt": amt,
+                    "trans_date": trans_date,
                 }
                 next_pred = next(pred_reader, None)
 
@@ -296,6 +301,7 @@ def compute_external_analytics(
         "category": "category" in orig_header,
         "merchant": "merchant" in orig_header,
         "amt": "amt" in orig_header,
+        "trans_date": "trans_date_trans_time" in orig_header,
     }
 
     acc = _empty_accum()
@@ -433,6 +439,7 @@ def list_analytics_rows(
                     "category": row["category"],
                     "merchant": row["merchant"],
                     "amt": row["amt"],
+                    "trans_date": row.get("trans_date"),
                 }
             )
         total += 1
@@ -481,7 +488,16 @@ def filtered_csv_bytes(
     buf = io.StringIO()
     writer = csv.DictWriter(
         buf,
-        fieldnames=["row_index", "prediction", "risk_score", "risk_level", "category", "merchant", "amt"],
+        fieldnames=[
+            "row_index",
+            "trans_date",
+            "prediction",
+            "risk_score",
+            "risk_level",
+            "category",
+            "merchant",
+            "amt",
+        ],
         extrasaction="ignore",
         lineterminator="\n",
     )
@@ -491,6 +507,7 @@ def filtered_csv_bytes(
         writer.writerow(
             {
                 "row_index": row["row_index"],
+                "trans_date": sanitize_csv_text_cell(row.get("trans_date") or ""),
                 "prediction": row["prediction"],
                 "risk_score": row["risk_score"],
                 "risk_level": row["risk_level"],

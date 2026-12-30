@@ -318,6 +318,43 @@ class ApiClient:
             raise ApiError(f"Erreur HTTP {response.status_code}", status_code=response.status_code)
         return response.content
 
+    def get_dataset_external_human_reviews(
+        self,
+        dataset_id: str,
+        params: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        return self._request(
+            "GET",
+            f"/datasets/{dataset_id}/external-human-reviews",
+            params=_clean(params),
+            timeout=max(self.timeout, 180.0),
+        )
+
+    def create_dataset_external_human_review(
+        self,
+        dataset_id: str,
+        *,
+        row_index: int,
+        status: str,
+        comment: str | None,
+        reviewer_id: str = "demo-analyst",
+        expected_version: int | None = None,
+    ) -> dict[str, Any]:
+        body: dict[str, Any] = {
+            "row_index": row_index,
+            "status": status,
+            "comment": comment,
+            "reviewer_id": reviewer_id,
+        }
+        if expected_version is not None:
+            body["expected_version"] = expected_version
+        return self._request(
+            "POST",
+            f"/datasets/{dataset_id}/external-human-reviews",
+            json=body,
+            timeout=max(self.timeout, 60.0),
+        )
+
 
 def _clean(params: dict[str, Any] | None) -> dict[str, Any] | None:
     if not params:

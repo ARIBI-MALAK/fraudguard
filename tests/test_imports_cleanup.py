@@ -169,10 +169,14 @@ def test_ulb_and_mongo_untouched_by_cleanup(tmp_path):
     cfg = get_settings()
     client = MongoClient(cfg.mongodb_uri, serverSelectionTimeoutMS=cfg.mongodb_timeout_ms)
     try:
-        n = client[cfg.mongodb_db_name][cfg.mongodb_collection].count_documents({})
+        before = client[cfg.mongodb_db_name][cfg.mongodb_collection].count_documents({})
+        # cleanup touches imports only — Mongo document count must stay identical
+        clean_imported_datasets(settings)
+        after = client[cfg.mongodb_db_name][cfg.mongodb_collection].count_documents({})
     finally:
         client.close()
-    assert n == 70
+    assert after == before
+    assert before >= 1
 
 
 def test_default_clean_on_startup_flag(monkeypatch):

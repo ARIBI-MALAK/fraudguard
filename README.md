@@ -81,7 +81,7 @@ Follow [docs/DEMO.md](docs/DEMO.md) (synthetic transactions and a tiny CSV only)
 | `app/` | Streamlit |
 | `src/external_fraud/` | External engine |
 | `docs/` | API, dashboard, external workflow |
-| `reports/` | Phase notes (local, gitignored) |
+| `reports/` | Training / EDA outputs (local, gitignored; regenerable via scripts) |
 | `scripts/` | Train / demo helpers |
 
 Git does **not** version `.env`, `data/raw/*`, `models/*`, `mlruns/`, or `reports/*`.
