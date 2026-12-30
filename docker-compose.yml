@@ -1,0 +1,61 @@
+# FraudGuard : base de données + API + interface.
+#   Démarrer : docker compose up -d --build
+#   Arrêter  : docker compose down        (les transactions sont conservées)
+name: fraudguard
+
+services:
+  mongo:
+    image: mongo:7.0
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+  api:
+    build: .
+    image: fraudguard:latest
+    environment:
+      MONGODB_URI: mongodb://mongo:27017
+      MONGODB_DB_NAME: fraud_detection_db
+      DATASET_IMPORTS_DIR: /app/imports
+      # Les imports de Dataset Analyzer sont conservés au redémarrage.
+      DATASET_IMPORTS_CLEAN_ON_STARTUP: "false"
+    volumes:
+      - ./models:/app/models:ro
+      - ./data:/app/data:ro
+      - imports_data:/app/imports
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=8)"]
+      interval: 15s
+      timeout: 10s
+      retries: 12
+      start_period: 40s
+    restart: unless-stopped
+
+  ui:
+    image: fraudguard:latest
+    # Image construite par le service « api » : ne pas la chercher sur Internet.
+    pull_policy: never
+    command: ["python", "-m", "streamlit", "run", "app/Home.py", "--server.address=0.0.0.0", "--server.port=8501", "--server.headless=true", "--browser.gatherUsageStats=false"]
+    environment:
+      API_BASE_URL: http://api:8000
+    ports:
+      - "127.0.0.1:8501:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  mongo_data:
+  imports_data:

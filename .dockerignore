@@ -1,0 +1,16 @@
+# Tout ce qui ne doit pas entrer dans l'image (volumineux, secret ou inutile).
+.git
+.venv
+.env
+.vscode
+.idea
+**/__pycache__
+**/.pytest_cache
+data
+models
+mlruns
+reports
+notebooks
+docs
+tests
+*.zip
